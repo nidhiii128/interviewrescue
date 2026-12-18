@@ -1,0 +1,149 @@
+// Basic mode: keyword extraction and template notes, used when no AI is set up.
+const SKILLS = {
+  Java: 'JVM vs JDK, collections (HashMap internals), exceptions, multithreading basics, String immutability',
+  Python: 'Lists vs tuples, dicts, generators, decorators, shallow vs deep copy',
+  'C++': 'Pointers and references, STL containers, virtual functions, memory management',
+  JavaScript: 'Closures, hoisting, promises and async/await, the event loop, == vs ===',
+  TypeScript: 'Types vs interfaces, generics, union types, type narrowing',
+  React: 'Components, props vs state, hooks (useState, useEffect), keys, re-rendering',
+  'Node.js': 'Event loop, non-blocking I/O, Express middleware, error handling',
+  SQL: 'Joins, GROUP BY vs HAVING, indexes, normalisation, second-highest salary queries',
+  MongoDB: 'Documents vs tables, indexing, aggregation pipeline, when to use NoSQL',
+  'Spring Boot': 'Dependency injection, annotations, REST controllers, JPA basics',
+  HTML: 'Semantic tags, forms, accessibility basics',
+  CSS: 'Box model, flexbox, grid, specificity, responsive design',
+  Git: 'Merge vs rebase, resolving conflicts, branching, reset vs revert',
+  Docker: 'Image vs container, Dockerfile, volumes, ports',
+  AWS: 'EC2, S3, IAM, RDS, and why you chose them',
+  'Machine Learning': 'Overfitting, train/test split, precision vs recall, bias-variance',
+  PostgreSQL: 'Indexes, transactions and isolation levels, EXPLAIN, constraints',
+  SQLite: 'When it fits, file-based storage, locking, limits compared with a server database',
+  FastAPI: 'Path operations, Pydantic validation, dependency injection, async endpoints',
+  'REST APIs': 'HTTP methods, status codes, validation, authentication, versioning',
+  RAG: 'Chunking, embeddings, retrieval, showing sources, measuring quality',
+  LangChain: 'Chains, tools, retrievers, when plain code is simpler',
+  'LLM evals': 'Test sets, scoring, regressions, what your numbers do and do not show',
+  'Tool calling': 'Function schemas, validating arguments, handling failures and made-up values',
+  'Prompt engineering': 'Clear instructions, examples, structured output, testing changes',
+  'System design': 'Requirements, data model, caching, queues, scaling and trade-offs',
+  'GitHub Actions': 'Workflows, jobs, caching, running tests on every change',
+  Linux: 'Processes, permissions, logs, common shell commands',
+  pytest: 'Fixtures, parametrize, mocking, what you chose to test',
+};
+const FUNDAMENTALS = {
+  'Data structures and algorithms': 'Arrays and strings, hashing, two pointers, linked lists, stacks, trees, time complexity',
+  'OOP concepts': 'Encapsulation, inheritance, polymorphism, abstraction, one example of each',
+  DBMS: 'Keys, normalisation, transactions, ACID, indexing',
+  'Operating systems': 'Process vs thread, deadlock, scheduling, paging',
+  'Computer networks': 'OSI layers, TCP vs UDP, HTTP methods and status codes, DNS',
+};
+const PROJECT_QUESTIONS = [
+  'What problem does it solve, and for whom?',
+  'Which parts did you build yourself?',
+  'Why did you choose this tech stack?',
+  'What was the hardest bug or decision, and how did you handle it?',
+];
+const HEADINGS = {
+  project: /^(academic |personal |key )?projects?\b/i,
+  experience: /^(work |professional )?(experience|internships?)\b/i,
+  other: /^(technical )?skills?\b|^education\b|^certifications?\b|^achievements?\b|^summary\b|^extra/i,
+};
+// Other spellings that count as the same skill.
+const ALIASES = { 'REST APIs': ['REST API'], 'LLM evals': ['evals'], 'Machine Learning': ['ML'], 'Tool calling': ['function calling'] };
+const MONTH = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?';
+const DATES = new RegExp(`\\s*[,(]?\\s*(?:\\b${MONTH}\\s+)?\\b(?:19|20)\\d\\d\\s*(?:to|-|–|—)\\s*(?:present|now|(?:\\b${MONTH}\\s+)?(?:19|20)\\d\\d).*$`, 'i');
+
+const count = (text, skill) => [skill, ...(ALIASES[skill] ?? [])].reduce((n, word) => {
+  const esc = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return n + (text.match(new RegExp(`(?<![a-z0-9+])${esc}(?![a-z0-9+])`, 'gi'))?.length ?? 0);
+}, 0);
+const has = (text, skill) => count(text, skill) > 0;
+
+// "Name: what it does | Python, SQL   May 2026 to Aug 2026" becomes a short title.
+const titleOf = (line, section) => {
+  const head = line.split('|')[0].replace(DATES, '').replace(/\([^)]*\)?/g, '').split(/ [-–—] /)[0];
+  return (section === 'project' ? head.split(':')[0] : head).replace(/\s+/g, ' ').trim().slice(0, 80);
+};
+
+// A title is a non-bullet line that is neither wrapped bullet text nor the role line under a title.
+function sectionItems(resume, wanted) {
+  const items = [];
+  let section = null, inBullet = false, afterTitle = false, previous = '';
+  for (const raw of resume.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const head = Object.keys(HEADINGS).find((k) => line.length < 40 && HEADINGS[k].test(line));
+    if (head) {
+      section = head; inBullet = false; afterTitle = false;
+    } else if (section === wanted) {
+      const marked = /^[•\-*▪●◦–]/.test(line);
+      const wrapped = inBullet && (/^[a-z(]/.test(line) || (previous.length >= 70 && !/[.!?]$/.test(previous)));
+      if (marked || wrapped || /^\s{2,}/.test(raw) || (line.endsWith('.') && !line.includes('|'))) {
+        inBullet = true; afterTitle = false;
+      } else if (!afterTitle) {
+        items.push(titleOf(line, section));
+        inBullet = false; afterTitle = true;
+      } else {
+        afterTitle = false;
+      }
+    }
+    previous = line;
+  }
+  return [...new Set(items.filter((x) => x.length > 2))].slice(0, 4);
+}
+
+export function offlineExtract(resume, jd) {
+  const topics = [{ name: 'Tell me about yourself', category: 'intro', blocks: 1, questions: [] }];
+  for (const name of sectionItems(resume, 'project')) {
+    topics.push({ name: `Project: ${name}`, category: 'project', blocks: 2, questions: PROJECT_QUESTIONS });
+  }
+  for (const name of sectionItems(resume, 'experience')) {
+    topics.push({ name: `Experience: ${name}`, category: 'experience', blocks: 2, questions: PROJECT_QUESTIONS });
+  }
+  // Skills asked for in the job or used most in the resume come first.
+  const skills = Object.keys(SKILLS)
+    .map((name) => ({ name, score: count(resume, name) + (has(jd, name) ? 100 : 0) }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score);
+  for (const { name } of skills) topics.push({ name, category: 'skill', blocks: 2, questions: [] });
+  for (const name of Object.keys(FUNDAMENTALS)) {
+    topics.push({ name, category: 'fundamentals', blocks: name.startsWith('Data') ? 3 : 1, questions: [] });
+  }
+  topics.push({ name: 'HR questions', category: 'hr', blocks: 1, questions: [] });
+  return topics.map((t) => ({
+    ...t,
+    inJD: Boolean(jd) && (has(jd, t.name) || (t.name.startsWith('Data ') && /data structure|algorithm|dsa/i.test(jd))),
+    onResume: has(resume, t.name.replace(/^(Project|Experience): /, '')),
+  }));
+}
+
+export function offlineExplain(topic) {
+  const answers = (topic.answers ?? []).map((a, i) => (a ? `${topic.questions[i]}\n${a}` : null)).filter(Boolean);
+  if (topic.category === 'intro') {
+    return {
+      keyPoints: ['Name, degree and year', 'Two strongest skills', 'One project and its result', 'Why this role'],
+      sampleAnswer: 'I am ___, a ___ graduate. I work mainly with ___ and ___. I built ___, which ___. I want this role because ___.',
+      followUps: ['Why should we hire you?', 'Walk me through your resume.'],
+    };
+  }
+  if (topic.category === 'project' || topic.category === 'experience') {
+    return {
+      keyPoints: ['Problem and user', 'Your own contribution', 'Tech choices and why', 'Hardest part and the result'],
+      sampleAnswer: answers.length ? answers.join('\n\n') : 'Add your answers to the project questions to build your own talking points.',
+      followUps: ['How would you scale it?', 'What would you change now?', 'How did you test it?'],
+    };
+  }
+  if (topic.category === 'hr') {
+    return {
+      keyPoints: ['Strengths and one real weakness', 'A team conflict story', 'Why this company'],
+      sampleAnswer: 'Use situation, task, action, result. Keep each story under two minutes.',
+      followUps: ['Where do you see yourself in five years?', 'Do you have questions for us?'],
+    };
+  }
+  const note = SKILLS[topic.name] ?? FUNDAMENTALS[topic.name];
+  return {
+    keyPoints: note ? note.split(/,\s*(?![^()]*\))/) : [`Core ideas of ${topic.name}`, 'One example from your work', 'Common questions'],
+    sampleAnswer: `Explain ${topic.name} in your own words, then give one place you used it.`,
+    followUps: [`Where did you use ${topic.name}?`, `What is difficult about ${topic.name}?`],
+  };
+}

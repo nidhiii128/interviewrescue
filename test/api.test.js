@@ -1,0 +1,341 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import jwt from 'jsonwebtoken';
+import { createApp } from '../server/app.js';
+import { offlineExtract } from '../server/offline.js';
+import { razorpay } from '../server/payments.js';
+import { localNow } from '../web/src/api.js';
+
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.ANTHROPIC_AUTH_TOKEN;
+delete process.env.USE_CLAUDE;
+delete process.env.JWT_SECRET;
+
+async function start(t, options = {}) {
+  const sent = {};
+  const mailer = { sendCode: async (to, code) => { sent[to] = code; } };
+  const app = createApp({ dbFile: ':memory:', payments: null, paywall: false, freeTesting: false, mailer, google: null, devCodes: false, ...options });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((r) => server.on('listening', r));
+  t.after(() => server.close());
+  const url = `http://127.0.0.1:${server.address().port}/api`;
+  const client = () => {
+    const jar = {};
+    const call = async (path, method = 'GET', body, cookies) => {
+      const json = body && !(body instanceof FormData);
+      const res = await fetch(url + path, {
+        method,
+        headers: {
+          cookie: cookies ?? Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '),
+          ...(json ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: json ? JSON.stringify(body) : body,
+      });
+      for (const line of res.headers.getSetCookie()) {
+        const [name, value] = line.split(';')[0].split('=');
+        if (value) jar[name] = value; else delete jar[name];
+      }
+      return { status: res.status, data: await res.json() };
+    };
+    call.jar = jar;
+    return call;
+  };
+  const signup = async (email) => {
+    const c = client();
+    const res = await c('/auth/signup', 'POST', { email, password: 'test-pass-123', consent: true });
+    assert.equal(res.status, 200);
+    assert.equal((await c('/auth/verify', 'POST', { code: sent[email] })).status, 200);
+    return c;
+  };
+  return { client, signup, sent, db: app.locals.db };
+}
+
+const RESUME = `Test Student
+Skills
+Java, SQL, React
+Projects
+Library Manager
+- Built a REST API with Java and SQL
+Experience
+Acme Internship
+- Fixed bugs in a React app`;
+
+const interviewForm = (fields = {}) => {
+  const form = new FormData();
+  const all = {
+    interviewAt: `${localNow(3).slice(0, 10)}T10:00`, now: localNow(), dailyStart: '18:00', hoursPerDay: '4',
+    jd: 'Java developer with SQL', resumeText: RESUME, ...fields,
+  };
+  for (const [k, v] of Object.entries(all)) form.set(k, v);
+  return form;
+};
+const build = async (c) => {
+  const created = (await c('/interviews', 'POST', interviewForm())).data;
+  return c(`/interviews/${created.id}/build`, 'POST', { topics: created.topics, now: localNow() });
+};
+
+test('plan, miss a block, keep data private, delete account', async (t) => {
+  const { signup, db } = await start(t);
+  const me = await signup('a@example.test');
+  const form = interviewForm();
+  form.delete('resumeText');
+  form.set('resume', new Blob([RESUME]), 'resume.txt');
+  const created = (await me('/interviews', 'POST', form)).data;
+  const names = created.topics.map((x) => x.name);
+  for (const expected of ['Project: Library Manager', 'Experience: Acme Internship', 'Java', 'SQL', 'React']) {
+    assert.ok(names.includes(expected), `${expected} missing from ${names}`);
+  }
+  const built = (await me(`/interviews/${created.id}/build`, 'POST', { topics: created.topics, now: localNow() })).data;
+  assert.ok(built.built && built.blocks.length > 0);
+  const path = `/interviews/${created.id}/blocks/${built.blocks.find((b) => b.kind === 'study').id}`;
+  assert.match((await me(path, 'POST', { status: 'missed', now: localNow() })).data.message, /Moved/);
+  assert.equal((await me(path, 'POST', { status: 'done', now: localNow() })).status, 400);
+
+  const other = await signup('b@example.test');
+  assert.equal((await other(`/interviews/${created.id}`)).status, 404);
+  assert.equal((await me('/me', 'DELETE')).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM blocks').get().n, 0);
+});
+
+test('rejects a past interview date and an empty resume', async (t) => {
+  const { signup } = await start(t);
+  const me = await signup('c@example.test');
+  assert.equal((await me('/interviews', 'POST', interviewForm({ interviewAt: localNow(-1) }))).status, 400);
+  assert.equal((await me('/interviews', 'POST', interviewForm({ resumeText: 'hi' }))).status, 400);
+});
+
+test('JWT: forged tokens fail, refresh rotates, reuse ends every session', async (t) => {
+  const { client, signup, db } = await start(t);
+  const me = await signup('d@example.test');
+  assert.equal(jwt.decode(me.jar.at).typ, 'access');
+  const forged = jwt.sign({ sub: '1', ver: 0, typ: 'access' }, 'x'.repeat(32));
+  const unsigned = jwt.sign({ sub: '1', ver: 0, typ: 'access' }, null, { algorithm: 'none' });
+  for (const token of [forged, unsigned, me.jar.rt]) {
+    assert.equal((await client()('/auth/me', 'GET', undefined, `at=${token}`)).status, 401);
+  }
+  const oldRefresh = me.jar.rt;
+  assert.equal((await me('/auth/refresh', 'POST')).status, 200);
+  assert.notEqual(me.jar.rt, oldRefresh);
+  db.prepare('UPDATE refresh_tokens SET used_at = used_at - 60000 WHERE used_at IS NOT NULL').run();
+  assert.equal((await client()('/auth/refresh', 'POST', undefined, `rt=${oldRefresh}`)).status, 401);
+  assert.equal((await me('/auth/me')).status, 401);
+});
+
+test('changing the password ends other sessions; logout revokes refresh', async (t) => {
+  const { client, signup } = await start(t);
+  const me = await signup('e@example.test');
+  const laptop = client();
+  await laptop('/auth/login', 'POST', { email: 'e@example.test', password: 'test-pass-123' });
+  assert.equal((await me('/auth/password', 'POST', { current: 'test-pass-123', next: 'test-pass-456' })).status, 200);
+  assert.equal((await me('/auth/me')).status, 200);
+  assert.equal((await laptop('/auth/me')).status, 401);
+  assert.equal((await laptop('/auth/refresh', 'POST')).status, 401);
+  const refresh = me.jar.rt;
+  await me('/auth/logout', 'POST');
+  assert.equal((await client()('/auth/refresh', 'POST', undefined, `rt=${refresh}`)).status, 401);
+});
+
+test('repeated logins are rate limited', async (t) => {
+  const { client } = await start(t);
+  const c = client();
+  let last;
+  for (let i = 0; i < 21; i++) last = await c('/auth/login', 'POST', { email: 'z@example.test', password: 'wrong-pass-1' });
+  assert.equal(last.status, 429);
+});
+
+test('mock interview lowers confidence in weak topics', async (t) => {
+  const { signup } = await start(t);
+  const me = await signup('f@example.test');
+  const plan = (await build(me)).data;
+  const base = `/interviews/${plan.id}/mocks`;
+  const mock = (await me(base, 'POST')).data;
+  assert.equal(mock.questions.length, 6);
+  const sent = (await me(`${base}/${mock.id}/answers`, 'POST', { answers: ['I am a student'] })).data;
+  assert.equal(sent.selfCheck.length, 6);
+  const scored = (await me(`${base}/${mock.id}/scores`, 'POST', { scores: [1, 1, 1, 1, 1, 1] })).data;
+  assert.equal(scored.average, 1);
+  const after = (await me(`/interviews/${plan.id}`)).data;
+  assert.equal(after.topics.find((x) => x.name === mock.questions[1].topic).confidence, 1);
+});
+
+test('paywall: free plan is limited, a verified payment unlocks it', async (t) => {
+  const real = razorpay('test_key', 'test_secret');
+  const payments = { ...real, createOrder: async () => 'order_test_1' };
+  const { signup, db } = await start(t, { paywall: true, payments });
+  const me = await signup('g@example.test');
+  const plan = (await build(me)).data;
+  assert.ok(plan.locked);
+  assert.ok(plan.topics.every((x) => !x.notes.sampleAnswer && x.notes.keyPoints.length));
+  assert.equal((await me(`/interviews/${plan.id}/mocks`, 'POST')).status, 402);
+  assert.equal((await build(me)).status, 402);
+
+  await me(`/interviews/${plan.id}/order`, 'POST');
+  const reply = { razorpay_order_id: 'order_test_1', razorpay_payment_id: 'pay_test_1' };
+  const verify = (signature) => me(`/interviews/${plan.id}/verify`, 'POST', { ...reply, razorpay_signature: signature });
+  assert.equal((await verify('bad')).status, 400);
+  const good = createHmac('sha256', 'test_secret').update('order_test_1|pay_test_1').digest('hex');
+  const unlocked = (await verify(good)).data;
+  assert.equal(unlocked.locked, false);
+  assert.ok(unlocked.topics[0].notes.sampleAnswer);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM payments WHERE status = 'paid'").get().n, 1);
+});
+
+test('free testing unlocks without payment, only while switched on', async (t) => {
+  const on = await start(t, { paywall: true, freeTesting: true });
+  const me = await on.signup('i@example.test');
+  const plan = (await build(me)).data;
+  assert.ok(plan.locked);
+  assert.equal((await build(me)).status, 200);
+  const free = (await me(`/interviews/${plan.id}/free`, 'POST')).data;
+  assert.equal(free.locked, false);
+  assert.equal(on.db.prepare('SELECT COUNT(*) AS n FROM payments').get().n, 0);
+
+  const off = await start(t, { paywall: true });
+  const other = await off.signup('j@example.test');
+  const locked = (await build(other)).data;
+  assert.equal((await other(`/interviews/${locked.id}/free`, 'POST')).status, 403);
+});
+
+test('only admins add mentors and see stats; students book and report', async (t) => {
+  const { signup, db } = await start(t);
+  const boss = await signup('boss@example.test');
+  const student = await signup('h@example.test');
+  assert.equal((await student('/admin/stats')).status, 403);
+  assert.equal((await student('/mentors', 'POST', { name: 'X', price: 1 })).status, 403);
+  db.prepare("UPDATE users SET role = 'admin' WHERE email = 'boss@example.test'").run();
+  await boss('/mentors', 'POST', { name: 'Test Mentor', expertise: 'Java', price: 500 });
+  const [mentor] = (await student('/mentors')).data;
+  await student('/bookings', 'POST', { mentorId: mentor.id, preferred: localNow(1), note: 'DSA' });
+  const [booking] = (await boss('/bookings')).data;
+  await boss(`/bookings/${booking.id}`, 'PATCH', { status: 'confirmed', reply: 'See you' });
+  assert.equal((await student('/bookings')).data[0].status, 'confirmed');
+  const plan = (await build(student)).data;
+  await student(`/interviews/${plan.id}/reports`, 'POST', { topic: 'Java', comment: 'Wrong point' });
+  const stats = (await boss('/admin/stats')).data;
+  assert.equal(stats.users, 2);
+  assert.equal(stats.plansBuilt, 1);
+  assert.equal(stats.reports.length, 1);
+});
+
+test('a new account can do nothing until the emailed code is entered', async (t) => {
+  const { client, sent } = await start(t);
+  const c = client();
+  const res = await c('/auth/signup', 'POST', { email: 'k@example.test', password: 'test-pass-123', consent: true });
+  assert.equal(res.data.verified, false);
+  assert.equal(res.data.testCode, undefined);
+  assert.equal((await c('/interviews')).status, 403);
+  const wrong = sent['k@example.test'] === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i++) assert.equal((await c('/auth/verify', 'POST', { code: wrong })).status, 400);
+  assert.equal((await c('/auth/verify', 'POST', { code: sent['k@example.test'] })).status, 400);
+  await c('/auth/resend', 'POST');
+  assert.equal((await c('/auth/verify', 'POST', { code: sent['k@example.test'] })).data.verified, true);
+  assert.equal((await c('/interviews')).status, 200);
+});
+
+test('testing mode shows the code; without any mail setup signup is refused', async (t) => {
+  const body = { email: 'l@example.test', password: 'test-pass-123', consent: true };
+  const dev = await start(t, { mailer: null, devCodes: true });
+  assert.match((await dev.client()('/auth/signup', 'POST', body)).data.testCode, /^\d{6}$/);
+  const none = await start(t, { mailer: null });
+  assert.equal((await none.client()('/auth/signup', 'POST', body)).status, 503);
+});
+
+test('Google sign-in creates accounts and takes over unverified ones safely', async (t) => {
+  const google = {
+    clientId: 'test-client',
+    verify: async (token) => {
+      if (!token.includes('@')) throw new Error('bad token');
+      return { sub: 'g-' + token, email: token, email_verified: true };
+    },
+  };
+  const { client, db } = await start(t, { google });
+  const c = client();
+  assert.equal((await c('/auth/config')).data.google, 'test-client');
+  assert.equal((await c('/auth/google', 'POST', { credential: 'forged' })).status, 401);
+  assert.equal((await c('/auth/google', 'POST', { credential: 'm@example.test' })).status, 400);
+  const made = (await c('/auth/google', 'POST', { credential: 'm@example.test', consent: true })).data;
+  assert.equal(made.verified, true);
+  assert.equal(made.hasPassword, false);
+  assert.equal((await c('/interviews')).status, 200);
+
+  const squatter = client();
+  await squatter('/auth/signup', 'POST', { email: 'n@example.test', password: 'test-pass-123', consent: true });
+  assert.equal((await client()('/auth/google', 'POST', { credential: 'n@example.test' })).status, 200);
+  assert.equal((await squatter('/auth/me')).status, 401);
+  assert.equal((await squatter('/auth/login', 'POST', { email: 'n@example.test', password: 'test-pass-123' })).status, 401);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 2);
+});
+
+test('long titles, role lines and wrapped bullets give the right topics', () => {
+  const resume = [
+    'Experience',
+    'Open Source Program 2026: Example Banking Platform (Example Foundation) May 2026 to Aug 2026',
+    'Contributor | Java, Spring Boot, PostgreSQL',
+    '• Moved six modules to typed requests with validation, so wrong data is rejected before it reaches',
+    'The database is only written after checks pass.',
+    'Example Lab, Example Institute: Desktop Assistant Feb 2026 to May 2026',
+    'Software Engineering Intern | Python',
+    '• Streamed answers word by word.',
+    'Projects',
+    'PayProof: an assistant that records work days for people who have no other proof of them | Python, FastAPI',
+    '• Built evals and a REST API',
+    'Answer Checker: agents that review each other | LangChain, RAG',
+    '• Shows sources',
+    'Skills',
+    'Java, Python, FastAPI, System design',
+  ].join('\n');
+  const names = offlineExtract(resume, '').map((x) => x.name);
+  assert.deepEqual(names.filter((n) => /^(Project|Experience):/.test(n)), [
+    'Project: PayProof', 'Project: Answer Checker',
+    'Experience: Open Source Program 2026: Example Banking Platform',
+    'Experience: Example Lab, Example Institute: Desktop Assistant',
+  ]);
+  for (const skill of ['FastAPI', 'PostgreSQL', 'REST APIs', 'RAG', 'LangChain', 'LLM evals', 'System design']) {
+    assert.ok(names.includes(skill), skill);
+  }
+});
+
+test('building keeps every topic, even more than twenty', async (t) => {
+  const { signup } = await start(t);
+  const me = await signup('many@example.test');
+  const created = (await me('/interviews', 'POST', interviewForm())).data;
+  const topics = [...created.topics, ...Array.from({ length: 20 }, (_, i) => ({ id: 100 + i, name: `Extra ${i}`, confidence: 3 }))];
+  const built = (await me(`/interviews/${created.id}/build`, 'POST', { topics, now: localNow() })).data;
+  assert.equal(built.topics.length, topics.length);
+});
+
+const study = (plan) => plan.blocks.filter((b) => b.kind === 'study');
+const later = (stamp, minutes) => new Date(Date.parse(stamp + ':00Z') + minutes * 60000).toISOString().slice(0, 16);
+
+test('the timetable follows the real start and finish, and keeps finished work', async (t) => {
+  const { signup } = await start(t);
+  const me = await signup('move@example.test');
+  const plan = (await build(me)).data;
+  const first = study(plan)[0];
+  const url = (b) => `/interviews/${plan.id}/blocks/${b.id}`;
+  const startedAt = later(first.start, 30);
+  const running = (await me(url(first), 'POST', { status: 'start', now: startedAt })).data;
+  const active = running.blocks.find((b) => b.status === 'active');
+  assert.equal(active.start, startedAt);
+  const upcoming = running.blocks.filter((b) => b.status === 'pending');
+  assert.ok(upcoming.every((b) => b.start >= later(active.end, 10)));
+  assert.equal((await me(url(upcoming.find((b) => b.kind === 'study')), 'POST', { status: 'start', now: startedAt })).status, 400);
+
+  const finishedAt = later(startedAt, 60);
+  const after = (await me(url(active), 'POST', { status: 'done', now: finishedAt })).data;
+  const done = after.blocks.find((b) => b.status === 'done');
+  assert.deepEqual([done.start, done.end], [startedAt, finishedAt]);
+  assert.ok(after.blocks.filter((b) => b.status === 'pending').every((b) => b.start >= later(finishedAt, 10)));
+
+  // A topic needing one block never returns once it is done.
+  const intro = after.topics.find((x) => x.category === 'intro').id;
+  assert.equal(done.topicId, intro);
+  assert.ok(!study(after).some((b) => b.status === 'pending' && b.topicId === intro));
+
+  const short = (await me(`/interviews/${plan.id}/replan`, 'POST', { pace: '25/5', now: finishedAt })).data;
+  assert.equal(short.pace, '25/5');
+  assert.ok(study(short).length > study(after).length);
+  const rebuilt = (await me(`/interviews/${plan.id}/build`, 'POST', { topics: short.topics, now: finishedAt })).data;
+  assert.equal(rebuilt.blocks.filter((b) => b.status === 'done').length, 1);
+});

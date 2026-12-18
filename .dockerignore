@@ -1,0 +1,7 @@
+node_modules
+web/dist
+*.db
+*.db-*
+.env
+.git
+.jwt-secret
