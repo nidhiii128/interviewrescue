@@ -22,6 +22,18 @@ const validTime = (s) => TIME.test(s ?? '') && !Number.isNaN(toMin(s));
 // Study and break minutes a student can choose.
 const PACES = { '45/10': [45, 10], '25/5': [25, 5], '50/10': [50, 10] };
 
+// Checks the interview time and study hours, and returns the hours as a number.
+function checkSchedule(b) {
+  const hours = Number(b.hoursPerDay);
+  if (!validTime(b.interviewAt) || !validTime(b.now)) throw bad('Choose the interview date and time');
+  const gap = toMin(b.interviewAt) - toMin(b.now);
+  if (gap <= 0) throw bad('The interview time must be in the future');
+  if (gap > MAX_DAYS * 24 * 60) throw bad(`Choose a date within ${MAX_DAYS} days`);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.dailyStart ?? '')) throw bad('Choose your daily start time');
+  if (!(hours >= 0.5 && hours <= 12)) throw bad('Free hours must be between 0.5 and 12');
+  return hours;
+}
+
 async function readResume(file) {
   const name = file.originalname.toLowerCase();
   if (!/\.(pdf|docx|txt)$/.test(name)) throw bad('Upload a PDF, DOCX or TXT file');
@@ -46,6 +58,8 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
   const app = express();
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024 } });
   app.disable('x-powered-by');
+  // Behind the HTTPS proxy on the same server, rate limits still need each visitor's own address.
+  app.set('trust proxy', 'loopback');
   app.use((req, res, next) => {
     res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', // Google's sign-in button needs to see which site it is on.
       'Referrer-Policy': process.env.NODE_ENV === 'production' ? 'strict-origin-when-cross-origin' : 'no-referrer-when-downgrade' });
@@ -124,13 +138,7 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
 
   app.post('/api/interviews', user, costly, upload.single('resume'), async (req, res) => {
     const b = req.body ?? {};
-    const hours = Number(b.hoursPerDay);
-    if (!validTime(b.interviewAt) || !validTime(b.now)) throw bad('Choose the interview date and time');
-    const gap = toMin(b.interviewAt) - toMin(b.now);
-    if (gap <= 0) throw bad('The interview time must be in the future');
-    if (gap > MAX_DAYS * 24 * 60) throw bad(`Choose a date within ${MAX_DAYS} days`);
-    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.dailyStart ?? '')) throw bad('Choose your daily start time');
-    if (!(hours >= 0.5 && hours <= 12)) throw bad('Free hours must be between 0.5 and 12');
+    const hours = checkSchedule(b);
     const resume = (req.file ? await readResume(req.file) : String(b.resumeText ?? '')).trim().slice(0, 20000);
     if (resume.length < 80) throw bad('The resume looks empty. Paste its text instead.');
     const jd = String(b.jd ?? '').trim().slice(0, 8000);
@@ -145,11 +153,17 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
 
   // Save the student's corrections, write notes for every topic, then schedule.
   app.post('/api/interviews/:id/build', user, costly, async (req, res) => {
-    const row = own(req);
+    let row = own(req);
     const now = req.body?.now;
     const free = req.user.free_interview;
     if (!unlocked(row) && !freeTesting && free && free !== row.id) throw bad('Your free plan is used. Unlock this interview to build it.', 402);
     if (!validTime(now)) throw bad('Missing current time');
+    if (req.body.schedule) {
+      const s = { ...req.body.schedule, now };
+      const hours = checkSchedule(s);
+      db.prepare('UPDATE interviews SET interview_at = ?, daily_start = ?, hours = ? WHERE id = ?').run(s.interviewAt, s.dailyStart, hours, row.id);
+      row = own(req);
+    }
     const sent = Array.isArray(req.body.topics) ? req.body.topics.slice(0, 50) : [];
     const before = new Map(JSON.parse(row.topics).map((t) => [t.id, t]));
     let nextId = Math.max(0, ...before.keys());
@@ -173,7 +187,7 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
     savePlan(row, plan);
     db.prepare('UPDATE interviews SET topics = ?, built = 1 WHERE id = ?').run(JSON.stringify(ranked), row.id);
     if (!unlocked(row)) db.prepare('UPDATE users SET free_interview = ? WHERE id = ?').run(row.id, req.userId);
-    res.json(view(own(req)));
+    res.json({ ...view(own(req)), ...(notes.fallback && { message: 'The AI was busy, so these are basic notes. Use "Edit topics and rebuild" later to try again.' }) });
   });
 
   // Change the study and break length, or just move the timetable to start from now.

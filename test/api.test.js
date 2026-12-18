@@ -4,9 +4,11 @@ import { createHmac } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { createApp } from '../server/app.js';
 import { offlineExtract } from '../server/offline.js';
+import { extractTopics } from '../server/ai.js';
 import { razorpay } from '../server/payments.js';
 import { localNow } from '../web/src/api.js';
 
+delete process.env.GEMINI_API_KEY;
 delete process.env.ANTHROPIC_API_KEY;
 delete process.env.ANTHROPIC_AUTH_TOKEN;
 delete process.env.USE_CLAUDE;
@@ -338,4 +340,46 @@ test('the timetable follows the real start and finish, and keeps finished work',
   assert.ok(study(short).length > study(after).length);
   const rebuilt = (await me(`/interviews/${plan.id}/build`, 'POST', { topics: short.topics, now: finishedAt })).data;
   assert.equal(rebuilt.blocks.filter((b) => b.status === 'done').length, 1);
+});
+
+test('project notes and follow-ups come from the resume, and the schedule can be set at build', async (t) => {
+  const { signup } = await start(t);
+  const me = await signup('guide@example.test');
+  const created = (await me('/interviews', 'POST', interviewForm())).data;
+  const interviewAt = `${localNow(7).slice(0, 10)}T10:00`;
+  const built = (await me(`/interviews/${created.id}/build`, 'POST', {
+    topics: created.topics, now: localNow(), schedule: { interviewAt, dailyStart: '06:00', hoursPerDay: 2 },
+  })).data;
+  assert.equal(built.interviewAt, interviewAt);
+  const project = built.topics.find((x) => x.category === 'project');
+  assert.deepEqual(project.notes.keyPoints, ['Built a REST API with Java and SQL']);
+  assert.match(project.notes.followUps[0], /Built a REST API with Java and SQL/);
+  assert.ok(built.topics.find((x) => x.name === 'Java').notes.followUps.length >= 3);
+  assert.ok(built.blocks.every((b) => b.start.slice(11) >= '06:00'));
+  const bad = await me(`/interviews/${created.id}/build`, 'POST', { topics: built.topics, now: localNow(), schedule: { interviewAt: localNow(-1), dailyStart: '06:00', hoursPerDay: 2 } });
+  assert.equal(bad.status, 400);
+});
+
+test('with a Gemini key the reply is read, and busy models fall back', async (t) => {
+  process.env.GEMINI_API_KEY = 'test-key';
+  t.after(() => { delete process.env.GEMINI_API_KEY; });
+  const topic = { name: 'Java', category: 'skill', inJD: false, onResume: true, blocks: 9, questions: [] };
+  let sent;
+  const reply = (status, body) => new Response(JSON.stringify(body), { status });
+  const stub = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    sent = { url, body: JSON.parse(options.body), key: options.headers['x-goog-api-key'] };
+    return reply(200, { status: 'completed', model: 'm', usage: {}, steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify({ topics: [topic] }) }] }] });
+  });
+  const result = await extractTopics('resume text', '');
+  assert.equal(result.mode, 'ai');
+  assert.equal(result.topics[0].blocks, 3);
+  assert.equal(sent.key, 'test-key');
+  assert.equal(sent.body.store, false);
+  assert.equal(sent.body.response_format.schema.type, 'object');
+  stub.mock.mockImplementation(async () => reply(429, {}));
+  // Every model failing still gives a plan, from the built-in templates.
+  stub.mock.resetCalls();
+  stub.mock.mockImplementation(async () => reply(503, {}));
+  assert.equal((await extractTopics(RESUME, '')).mode, 'basic');
+  assert.ok(stub.mock.callCount() > 1, 'other models were tried');
 });

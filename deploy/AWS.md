@@ -1,0 +1,64 @@
+# Put Interview Rescue on AWS
+
+One EC2 server runs the app and its database. Caddy adds HTTPS. Allow about 45 minutes the first time.
+
+## 1. Push the code first
+The server downloads it from GitHub, so commit and push before you start.
+
+## 2. AWS account
+1. Sign up at https://aws.amazon.com/free.
+2. In **Billing and Cost Management > Budgets**, create a small monthly cost budget with an email alert.
+3. At the top right, pick the region **Asia Pacific (Mumbai)**.
+
+## 3. Launch the server
+Open **EC2 > Launch instance** and set:
+
+| Field | Value |
+|---|---|
+| Name | interview-rescue |
+| Image | Ubuntu Server 24.04 LTS |
+| Instance type | t3.small or t3.micro (pick one marked free tier eligible) |
+| Key pair | Proceed without a key pair |
+| Network settings | Tick **Allow HTTPS** and **Allow HTTP** from the internet. Keep SSH allowed |
+| Storage | 16 GB |
+
+Click **Launch instance**.
+
+## 4. Install the app
+Select the instance, click **Connect > EC2 Instance Connect > Connect**. A terminal opens in the browser. Run:
+
+```
+curl -fsSL https://raw.githubusercontent.com/nidhiii128/interviewrescue/main/deploy/setup.sh | sudo bash
+```
+
+It takes a few minutes and ends with your app's `https://...sslip.io` address.
+
+## 5. Add your keys
+```
+sudo nano /opt/interview-rescue/.env
+```
+Fill in `GEMINI_API_KEY`, `SMTP_USER` (your Gmail address) and `SMTP_PASS` (the Gmail app password).
+Press Ctrl+O, Enter, Ctrl+X. Then:
+
+```
+sudo systemctl restart interview-rescue
+```
+
+Without the SMTP values nobody can sign up.
+
+## 6. Check it
+On your phone, open the address, create an account, enter the emailed code, upload a resume,
+make a plan and tap **Use free**. Judges will do the same.
+
+## If something fails
+| Problem | Run or check |
+|---|---|
+| App not loading | `sudo systemctl status interview-rescue caddy` |
+| See errors | `sudo journalctl -u interview-rescue -n 50` |
+| No HTTPS certificate | `sudo journalctl -u caddy -n 50`, and check ports 80 and 443 are open |
+| Update after a push | run the command from step 4 again |
+
+The address changes if you **stop** the server (a reboot keeps it). If that happens, run step 4 again.
+
+## After the hackathon
+Terminate the instance if you no longer need it, so it stops using your credits.

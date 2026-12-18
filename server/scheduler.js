@@ -13,8 +13,18 @@ export const fromMin = (m) => new Date(m * 60000).toISOString().slice(0, 16);
 
 const BASE = { intro: 100, project: 10, experience: 10, skill: 4, fundamentals: 3, hr: 3 };
 
+// What interviewers for fresher roles usually ask more, or less, than an average skill.
+// Set by name, so plans saved earlier are ranked the same way.
+const BY_NAME = {
+  'Data structures and algorithms': 9, SQL: 7, DBMS: 7, 'OOP concepts': 7,
+  Java: 6, Python: 6, 'C++': 6, JavaScript: 6, 'HR questions': 6,
+  'System design': 5.5, 'Operating systems': 5.5, 'Computer networks': 5,
+  SQLite: 2.5, Git: 2.5, Linux: 2.5, 'GitHub Actions': 2.5, pytest: 2.5, 'Prompt engineering': 2.5,
+  HTML: 1.5, CSS: 1.5,
+};
+
 export function scoreTopic(t) {
-  return (BASE[t.category] ?? 3) + (t.inJD ? 4 : 0) + (5 - (t.confidence ?? 3)) * 1.5;
+  return (BY_NAME[t.name] ?? BASE[t.category] ?? 3) + (t.inJD ? 4 : 0) + (5 - (t.confidence ?? 3)) * 1.5;
 }
 
 export function rankTopics(topics) {
@@ -56,22 +66,22 @@ function bufferIndexes(slots) {
   return picked;
 }
 
-// One block for every topic in rank order first, then extra blocks in rank order.
-// Blocks already completed count as given, so finished work is never planned again.
+// Order in which blocks are handed out: every important topic once, then a second
+// block for projects and experience, then minor skills, then the remaining repeats.
+function tier(t, k) {
+  if ((BY_NAME[t.name] ?? 9) <= 2.5 && !t.inJD) return k === 0 ? 2 : 3;
+  if (k === 0) return 0;
+  return k === 1 && (t.category === 'project' || t.category === 'experience') ? 1 : 3;
+}
+
+// Completed blocks count as given, so finished work is never planned again.
 function allocate(ranked, capacity, done) {
+  const wanted = ranked.flatMap((t) => Array.from({ length: t.blocks ?? 1 }, (_, k) => ({ id: t.id, k, tier: tier(t, k) }))
+    .slice(done.get(t.id) ?? 0));
+  // The sort is stable, so within a tier and round the rank order stays.
+  wanted.sort((a, b) => a.tier - b.tier || a.k - b.k);
   const got = new Map(ranked.map((t) => [t.id, 0]));
-  let left = capacity;
-  for (let round = 1; left > 0; round++) {
-    let gave = false;
-    for (const t of ranked) {
-      if (left > 0 && (t.blocks ?? 1) >= round && (done.get(t.id) ?? 0) < round) {
-        got.set(t.id, got.get(t.id) + 1);
-        left--;
-        gave = true;
-      }
-    }
-    if (!gave && ranked.every((t) => (t.blocks ?? 1) <= round)) break;
-  }
+  for (const { id } of wanted.slice(0, Math.max(0, capacity))) got.set(id, got.get(id) + 1);
   return got;
 }
 

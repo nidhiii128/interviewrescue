@@ -22,6 +22,8 @@ function GoogleButton({ clientId, onCredential, onError }) {
     }).catch((e) => onError(e.message));
   }, [clientId]);
   if (clientId) return <div ref={box} />;
+  // Without a client ID, the reminder shows only on your own computer, not to visitors.
+  if (location.hostname !== 'localhost') return null;
   return (
     <div>
       <button type="button" className="ghost" disabled>Sign in with Google</button>
@@ -50,9 +52,10 @@ export function Auth({ onDone }) {
     <main className="narrow">
       <h1>Interview Rescue</h1>
       <p className="sub">Upload your resume and know exactly what to study, hour by hour.</p>
+      <p><small>Winter placement season: interview in a few days? Get a plan in a minute.</small></p>
       <form onSubmit={submit} className="card">
         <GoogleButton clientId={clientId} onError={setError} onCredential={(credential) => send('/auth/google', { credential, consent })} />
-        <p className="sub">or use your email</p>
+        {(clientId || location.hostname === 'localhost') && <p className="sub">or use your email</p>}
         <label>Email<input name="email" type="email" required /></label>
         <label>Password<input name="password" type="password" minLength="8" required /></label>
         {signup && (

@@ -67,3 +67,17 @@ test('with no catch-up left, the lowest ranked topic is replaced, then dropped',
   const dropped = reschedule([block(1, 4), block(2, 1)], topics, 1, base.now);
   assert.equal(dropped.outcome, 'dropped');
 });
+
+test('core subjects and a second project block come before minor skills', () => {
+  const topic = (id, name, category, blocks) => ({ id, name, category, blocks });
+  const topics = [
+    topic(1, 'HTML', 'skill', 2), topic(2, 'CSS', 'skill', 2),
+    topic(3, 'Data structures and algorithms', 'fundamentals', 3), topic(4, 'DBMS', 'fundamentals', 1),
+    topic(5, 'Project: A', 'project', 2),
+  ];
+  const plan = buildPlan({ now: '2026-01-01T08:00', interviewAt: '2026-01-02T10:00', dailyStart: '09:00', hoursPerDay: 5.5, topics });
+  const studied = plan.blocks.filter((b) => b.kind === 'study').map((b) => b.topicId);
+  assert.ok(studied.includes(3) && studied.includes(4), 'core subjects planned');
+  assert.equal(studied.filter((id) => id === 5).length, 2);
+  assert.ok(plan.skipped.includes(1) && plan.skipped.includes(2), 'minor skills left out first');
+});

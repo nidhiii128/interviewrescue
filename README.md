@@ -19,6 +19,9 @@ Open http://localhost:3000. Run the tests with `npm test`.
   and job description and writes the notes. Each plan costs money, so check usage after your first few.
   Resume and job description text is sent to the API.
 
+## AWS
+Runs on one EC2 server with HTTPS: see [deploy/AWS.md](deploy/AWS.md).
+
 ## Docker
 ```
 docker build -t interview-rescue .
@@ -52,6 +55,10 @@ Add `--env-file .env` for AI mode.
 - **Google:** in console.cloud.google.com create an OAuth client ID of type "Web application". Add
   `http://localhost` and `http://localhost:3000` as authorised JavaScript origins (later your real domain),
   then set `GOOGLE_CLIENT_ID` in `.env` and restart.
+
+## AI
+Set `GEMINI_API_KEY` in `.env` (free tier) or `ANTHROPIC_API_KEY` (paid). With neither, the app uses templates.
+Use a paid Gemini tier before real students sign up, so their resumes are not used to improve Google's products.
 
 ## Moving timetable
 - **Start** and **Finish** record real times; the blocks after them shift to match.

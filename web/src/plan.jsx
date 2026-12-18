@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { useState } from 'react';
 import { api, localNow } from './api.js';
 import { Mock } from './mock.jsx';
@@ -28,14 +29,6 @@ export function Review({ data, me, onChange, onBuilt }) {
             </select>
             <button className="link" onClick={() => setTopics(topics.filter((x) => x.id !== t.id))}>Remove</button>
           </div>
-          {t.questions?.map((q, i) => (
-            <label key={q}>{q}
-              <textarea rows="2" value={t.answers?.[i] ?? ''} onChange={(e) => {
-                const answers = t.questions.map((_, j) => (j === i ? e.target.value : t.answers?.[j] ?? ''));
-                edit(t.id, { answers });
-              }} />
-            </label>
-          ))}
         </div>
       ))}
       <button className="link" onClick={() => setTopics([...topics, { id: Date.now(), name: 'New topic', confidence: 3, questions: [] }])}>+ Add topic</button>
@@ -49,8 +42,21 @@ export function Review({ data, me, onChange, onBuilt }) {
 
 const LABEL = { buffer: 'Catch-up / free time', revision: 'Final revision: intro and projects' };
 
+// What to do inside one study block.
+function Cover({ topic, locked }) {
+  return (
+    <details className="cover">
+      <summary>What to cover</summary>
+      <b>Revise</b>
+      <ul>{topic.notes.keyPoints.map((k) => <li key={k}>{k}</li>)}</ul>
+      <b>Then answer these aloud (last third of the block)</b>
+      {locked ? <p><i>Unlock to see the follow-up questions.</i></p> : <ul>{topic.notes.followUps.map((k) => <li key={k}>{k}</li>)}</ul>}
+    </details>
+  );
+}
+
 export function Plan({ data, me, onChange, onEdit }) {
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(data.message ?? '');
   const [mocking, setMocking] = useState(false);
   const topic = new Map(data.topics.map((t) => [t.id, t]));
   const days = Object.groupBy(data.blocks, (b) => b.start.slice(0, 10));
@@ -120,7 +126,8 @@ export function Plan({ data, me, onChange, onEdit }) {
           <section key={day}>
             <h3>{new Date(`${day}T00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}</h3>
             {blocks.map((b) => (
-              <div key={b.id} className={`block ${b.kind} ${b.status}`}>
+              <Fragment key={b.id}>
+              <div className={`block ${b.kind} ${b.status}`}>
                 <time>{b.start.slice(11)}–{b.end.slice(11)}</time>
                 <span>{b.kind === 'study' ? topic.get(b.topicId)?.name : LABEL[b.kind]}
                   {b.status === 'pending' && b.end < now && <em> · overdue</em>}</span>
@@ -132,6 +139,10 @@ export function Plan({ data, me, onChange, onEdit }) {
                   </span>
                 ) : <small>{b.status === 'pending' ? '' : b.status}</small>}
               </div>
+              {b.kind === 'study' && topic.get(b.topicId)?.notes && (
+                <Cover topic={topic.get(b.topicId)} locked={data.locked} />
+              )}
+              </Fragment>
             ))}
           </section>
         ))}

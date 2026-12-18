@@ -67,21 +67,27 @@ const titleOf = (line, section) => {
 
 // A title is a non-bullet line that is neither wrapped bullet text nor the role line under a title.
 function sectionItems(resume, wanted) {
-  const items = [];
+  const items = new Map();
+  let current = null;
   let section = null, inBullet = false, afterTitle = false, previous = '';
   for (const raw of resume.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
     const head = Object.keys(HEADINGS).find((k) => line.length < 40 && HEADINGS[k].test(line));
     if (head) {
-      section = head; inBullet = false; afterTitle = false;
+      section = head; inBullet = false; afterTitle = false; current = null;
     } else if (section === wanted) {
       const marked = /^[•\-*▪●◦–]/.test(line);
       const wrapped = inBullet && (/^[a-z(]/.test(line) || (previous.length >= 70 && !/[.!?]$/.test(previous)));
       if (marked || wrapped || /^\s{2,}/.test(raw) || (line.endsWith('.') && !line.includes('|'))) {
+        const text = line.replace(/^[•\-*▪●◦–]\s*/, '');
+        if (current && wrapped && !marked && current.length) current[current.length - 1] += ` ${text}`;
+        else current?.push(text);
         inBullet = true; afterTitle = false;
       } else if (!afterTitle) {
-        items.push(titleOf(line, section));
+        const title = titleOf(line, section);
+        current = items.get(title) ?? [];
+        if (title.length > 2) items.set(title, current);
         inBullet = false; afterTitle = true;
       } else {
         afterTitle = false;
@@ -89,16 +95,16 @@ function sectionItems(resume, wanted) {
     }
     previous = line;
   }
-  return [...new Set(items.filter((x) => x.length > 2))].slice(0, 4);
+  return [...items].slice(0, 4).map(([name, bullets]) => ({ name, bullets: bullets.slice(0, 6) }));
 }
 
 export function offlineExtract(resume, jd) {
   const topics = [{ name: 'Tell me about yourself', category: 'intro', blocks: 1, questions: [] }];
-  for (const name of sectionItems(resume, 'project')) {
-    topics.push({ name: `Project: ${name}`, category: 'project', blocks: 2, questions: PROJECT_QUESTIONS });
+  for (const { name, bullets } of sectionItems(resume, 'project')) {
+    topics.push({ name: `Project: ${name}`, category: 'project', blocks: 2, questions: PROJECT_QUESTIONS, bullets });
   }
-  for (const name of sectionItems(resume, 'experience')) {
-    topics.push({ name: `Experience: ${name}`, category: 'experience', blocks: 2, questions: PROJECT_QUESTIONS });
+  for (const { name, bullets } of sectionItems(resume, 'experience')) {
+    topics.push({ name: `Experience: ${name}`, category: 'experience', blocks: 2, questions: PROJECT_QUESTIONS, bullets });
   }
   // Skills asked for in the job or used most in the resume come first.
   const skills = Object.keys(SKILLS)
@@ -117,6 +123,31 @@ export function offlineExtract(resume, jd) {
   }));
 }
 
+// Likely follow-up questions for each skill and subject.
+const FOLLOW_UPS = {
+  Java: ['How does a HashMap work inside?', 'What is the difference between an interface and an abstract class?', 'How do you make code thread safe?'],
+  Python: ['What is the difference between a list and a tuple?', 'What does a decorator do? Give an example.', 'What is the GIL and when does it matter?'],
+  'C++': ['What is a virtual function?', 'How do a pointer and a reference differ?', 'When would you use a map instead of an unordered_map?'],
+  JavaScript: ['What is a closure?', 'In what order do promises and setTimeout callbacks run?', 'What is the difference between == and ===?'],
+  SQL: ['Write a query for the second highest salary.', 'WHERE or HAVING: when do you use each?', 'When does an index not help?'],
+  React: ['Why does a list need keys?', 'When does a component render again?', 'What is useEffect for, and when should you avoid it?'],
+  'Spring Boot': ['What is dependency injection?', 'How do you validate a request?', 'What happens when a request reaches a controller?'],
+  PostgreSQL: ['How do you find why a query is slow?', 'What are isolation levels?', 'Why PostgreSQL over another database?'],
+  FastAPI: ['What does Pydantic do for you?', 'When should an endpoint be async?', 'How do you handle errors?'],
+  'REST APIs': ['PUT or PATCH: what is the difference?', 'Which status code do you return for bad input?', 'How do you secure an endpoint?'],
+  RAG: ['How did you split documents into chunks?', 'How do you know the retrieved text is relevant?', 'What happens when nothing relevant is found?'],
+  Docker: ['Image and container: what is the difference?', 'How do you make an image smaller?', 'How does data survive a restart?'],
+  Git: ['Merge or rebase: when do you use each?', 'How do you resolve a conflict?', 'How do you undo a pushed commit?'],
+  'System design': ['How would your project handle 100 times the users?', 'Where would you add a cache?', 'What fails first, and how would you know?'],
+  'Data structures and algorithms': ['What is the time complexity, and can you do better?', 'When do you use a hash map?', 'Explain two pointers with an example.'],
+  'OOP concepts': ['Give an example of polymorphism from your code.', 'Composition or inheritance: which and why?', 'What problem does encapsulation solve?'],
+  DBMS: ['What is normalisation, and when would you skip it?', 'Explain ACID with an example.', 'What is a deadlock in a database?'],
+  'Operating systems': ['Process and thread: what is the difference?', 'What causes a deadlock?', 'What is paging?'],
+  'Computer networks': ['What happens when you open a web address?', 'TCP or UDP: when do you use each?', 'How does HTTPS protect data?'],
+};
+
+const short = (text, max = 160) => (text.length > max ? `${text.slice(0, max).replace(/\s+\S*$/, '')}…` : text);
+
 export function offlineExplain(topic) {
   const answers = (topic.answers ?? []).map((a, i) => (a ? `${topic.questions[i]}\n${a}` : null)).filter(Boolean);
   if (topic.category === 'intro') {
@@ -127,10 +158,15 @@ export function offlineExplain(topic) {
     };
   }
   if (topic.category === 'project' || topic.category === 'experience') {
+    const bullets = topic.bullets ?? [];
     return {
-      keyPoints: ['Problem and user', 'Your own contribution', 'Tech choices and why', 'Hardest part and the result'],
-      sampleAnswer: answers.length ? answers.join('\n\n') : 'Add your answers to the project questions to build your own talking points.',
-      followUps: ['How would you scale it?', 'What would you change now?', 'How did you test it?'],
+      // Revise what you claimed, then expect to be questioned on each line of it.
+      keyPoints: bullets.length ? bullets.map((b) => short(b, 220)) : ['Problem and user', 'Your own contribution', 'Tech choices and why', 'Hardest part and the result'],
+      sampleAnswer: answers.length ? answers.join('\n\n') : 'Explain it aloud in this order: the problem, what you built, the hardest part, and the result.',
+      followUps: [
+        ...bullets.slice(0, 4).map((b) => `Your resume says "${short(b.split(/(?<=[.!?])\s/)[0], 120)}" How did you do it, and how did you check that it worked?`),
+        'How would you scale it?', 'What would you change now?',
+      ],
     };
   }
   if (topic.category === 'hr') {
@@ -144,6 +180,6 @@ export function offlineExplain(topic) {
   return {
     keyPoints: note ? note.split(/,\s*(?![^()]*\))/) : [`Core ideas of ${topic.name}`, 'One example from your work', 'Common questions'],
     sampleAnswer: `Explain ${topic.name} in your own words, then give one place you used it.`,
-    followUps: [`Where did you use ${topic.name}?`, `What is difficult about ${topic.name}?`],
+    followUps: FOLLOW_UPS[topic.name] ?? [`Where did you use ${topic.name}?`, `What is difficult about ${topic.name}?`],
   };
 }

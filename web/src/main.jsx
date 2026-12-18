@@ -1,9 +1,10 @@
 import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
-import { api, localNow } from './api.js';
+import { api } from './api.js';
 import { Review, Plan } from './plan.jsx';
 import { Account, Admin, Mentors } from './pages.jsx';
 import { Auth, Verify } from './auth.jsx';
+import { Assistant } from './assistant.jsx';
 import './styles.css';
 
 function useSubmit() {
@@ -16,40 +17,15 @@ function useSubmit() {
   return { error, busy, run };
 }
 
-function NewInterview({ onCreated }) {
-  const { error, busy, run } = useSubmit();
-  const submit = (e) => {
-    e.preventDefault();
-    const form = new FormData(e.target);
-    if (!form.get('resume')?.size) form.delete('resume');
-    form.set('now', localNow());
-    run(async () => onCreated(await api('/interviews', { method: 'POST', form })));
-  };
-  return (
-    <form onSubmit={submit} className="card">
-      <h2>New interview</h2>
-      <label>Company or role<input name="title" placeholder="TCS Digital" /></label>
-      <label>Resume (PDF, DOCX or TXT)<input name="resume" type="file" accept=".pdf,.docx,.txt" /></label>
-      <label>…or paste its text<textarea name="resumeText" rows="6" /></label>
-      <label>Job description (optional)<textarea name="jd" rows="4" /></label>
-      <div className="row">
-        <label>Interview date and time<input name="interviewAt" type="datetime-local" min={localNow()} defaultValue={`${localNow(3).slice(0, 10)}T10:00`} required /></label>
-        <label>I can start studying at<input name="dailyStart" type="time" defaultValue="18:00" required /></label>
-        <label>Free hours a day<input name="hoursPerDay" type="number" min="0.5" max="12" step="0.5" defaultValue="4" required /></label>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
-      <button disabled={busy}>{busy ? 'Reading your resume…' : 'Find my topics'}</button>
-    </form>
-  );
-}
-
 function App() {
   const [me, setMe] = useState(undefined);
   const [list, setList] = useState([]);
   const [current, setCurrent] = useState(null);
   const [editing, setEditing] = useState(false);
   const [page, setPage] = useState('home');
-  const refresh = () => api('/interviews').then(setList).catch(() => {});
+  const [adding, setAdding] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const refresh = () => api('/interviews').then((x) => { setList(x); setLoaded(true); }).catch(() => {});
   const load = (reply) => api('/auth/me').then((m) => { setMe({ ...m, testCode: reply?.testCode }); if (m.verified) refresh(); }).catch(() => setMe(null));
   useEffect(() => { load(); }, []);
 
@@ -57,8 +33,8 @@ function App() {
   if (!me) return <Auth onDone={load} />;
   if (!me.verified) return <Verify me={me} onDone={load} onLogout={() => api('/auth/logout', { method: 'POST' }).then(() => setMe(null))} />;
   const open = (id) => api(`/interviews/${id}`).then((x) => { setCurrent(x); setEditing(false); });
-  const home = () => { setPage('home'); setCurrent(null); refresh(); };
-  const signedOut = () => { setMe(null); setCurrent(null); setPage('home'); setList([]); };
+  const home = () => { setPage('home'); setCurrent(null); setAdding(false); refresh(); };
+  const signedOut = () => { setMe(null); setCurrent(null); setPage('home'); setList([]); setLoaded(false); };
   const logout = () => api('/auth/logout', { method: 'POST' }).then(signedOut);
   const remove = (id) => confirm('Delete this interview and its plan?')
     && api(`/interviews/${id}`, { method: 'DELETE' }).then(refresh);
@@ -74,9 +50,9 @@ function App() {
       {page === 'mentors' && <Mentors admin={me.role === 'admin'} />}
       {page === 'account' && <Account me={me} onGone={signedOut} />}
       {page === 'admin' && <Admin />}
-      {page === 'home' && !current && (
+      {page === 'home' && !current && loaded && (
         <>
-          {list.length > 0 && (
+          {list.length > 0 && !adding && (
             <div className="card">
               <h2>My interviews</h2>
               {list.map((i) => (
@@ -87,7 +63,9 @@ function App() {
               ))}
             </div>
           )}
-          <NewInterview onCreated={setCurrent} />
+          {list.length === 0 || adding
+            ? <Assistant me={me} onDone={(x) => { setCurrent(x); setAdding(false); refresh(); }} />
+            : <button onClick={() => setAdding(true)}>Prepare for a new interview</button>}
         </>
       )}
       {page === 'home' && current && (!current.built || editing
