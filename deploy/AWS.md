@@ -24,6 +24,20 @@ Open **EC2 > Launch instance** and set:
 
 Click **Launch instance**.
 
+## 3b. Let the server use Bedrock
+1. Open **IAM > Roles > Create role**. Choose **AWS service**, then **EC2**.
+2. Skip the permission list and create the role with the name `interview-rescue`.
+3. Open the role, choose **Add permissions > Create inline policy > JSON**, paste this and save:
+
+```
+{
+  "Version": "2012-10-17",
+  "Statement": [{ "Effect": "Allow", "Action": "bedrock:InvokeModel", "Resource": "*" }]
+}
+```
+
+4. In **EC2**, select the instance, then **Actions > Security > Modify IAM role**, and pick `interview-rescue`.
+
 ## 4. Install the app
 Select the instance, click **Connect > EC2 Instance Connect > Connect**. A terminal opens in the browser. Run:
 
@@ -37,7 +51,7 @@ It takes a few minutes and ends with your app's `https://...sslip.io` address.
 ```
 sudo nano /opt/interview-rescue/.env
 ```
-Fill in `GEMINI_API_KEY`, `SMTP_USER` (your Gmail address) and `SMTP_PASS` (the Gmail app password).
+Make sure it has the lines `USE_BEDROCK=1` and `AWS_REGION=ap-south-1`, then fill in `SMTP_USER` (your Gmail address) and `SMTP_PASS` (the Gmail app password).
 Press Ctrl+O, Enter, Ctrl+X. Then:
 
 ```

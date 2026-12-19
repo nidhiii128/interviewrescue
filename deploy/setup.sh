@@ -30,7 +30,7 @@ install -d -o rescue -g rescue -m 700 "$DATA"
 
 # Your keys live here. This file is made once and never overwritten.
 if [ ! -f .env ]; then
-  printf 'GEMINI_API_KEY=\nSMTP_HOST=smtp.gmail.com\nSMTP_PORT=587\nSMTP_USER=\nSMTP_PASS=\n' > .env
+  printf 'USE_BEDROCK=1\nAWS_REGION=ap-south-1\nGEMINI_API_KEY=\nSMTP_HOST=smtp.gmail.com\nSMTP_PORT=587\nSMTP_USER=\nSMTP_PASS=\n' > .env
 fi
 chown rescue:rescue .env && chmod 600 .env
 

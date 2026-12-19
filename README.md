@@ -39,7 +39,7 @@ Add `--env-file .env` for AI mode.
 
 ## Code map
 - `server/scheduler.js` - scheduling rules (no AI)
-- `server/ai.js` - Claude calls; `server/offline.js` - basic mode
+- `server/ai.js` - AI prompts; `server/bedrock.js` - Amazon Bedrock; `server/offline.js` - basic mode
 - `server/app.js`, `server/routes/` - API; `server/auth.js` - JWT; `server/db.js` - SQLite tables
 - `web/src/` - React screens
 
@@ -57,7 +57,12 @@ Add `--env-file .env` for AI mode.
   then set `GOOGLE_CLIENT_ID` in `.env` and restart.
 
 ## AI
-Set `GEMINI_API_KEY` in `.env` (free tier) or `ANTHROPIC_API_KEY` (paid). With neither, the app uses templates.
+- **Amazon Bedrock (used on AWS):** set `USE_BEDROCK=1`. Amazon Nova 2 Lite reads the resume and job
+  description, writes the notes and grades mock answers. On EC2 it uses the server's IAM role, so there is
+  no key to store. The global profile may process text in an AWS region outside India.
+- Otherwise set `GEMINI_API_KEY` in `.env` (free tier) or `ANTHROPIC_API_KEY` (paid).
+
+With none of these, the app uses templates.
 Use a paid Gemini tier before real students sign up, so their resumes are not used to improve Google's products.
 
 ## Moving timetable

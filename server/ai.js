@@ -3,10 +3,11 @@ import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod';
 import { offlineExtract, offlineExplain } from './offline.js';
 import { askGemini } from './gemini.js';
+import { askBedrock } from './bedrock.js';
 
 const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
 export const aiEnabled = () =>
-  Boolean(process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.USE_CLAUDE === '1');
+  Boolean(process.env.USE_BEDROCK === '1' || process.env.GEMINI_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN || process.env.USE_CLAUDE === '1');
 
 const Extracted = z.object({
   topics: z.array(z.object({
@@ -28,7 +29,8 @@ const Explained = z.object({
 });
 
 async function ask(schema, system, content) {
-  // A Gemini key (it has a free tier) is used first; otherwise Claude.
+  // Amazon Bedrock when switched on, then a Gemini key (it has a free tier), otherwise Claude.
+  if (process.env.USE_BEDROCK === '1') return askBedrock(schema, system, content);
   if (process.env.GEMINI_API_KEY) return askGemini(schema, system, content);
   const client = new Anthropic();
   const { type, schema: jsonSchema } = zodOutputFormat(schema);

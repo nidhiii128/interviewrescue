@@ -8,6 +8,7 @@ import { extractTopics } from '../server/ai.js';
 import { razorpay } from '../server/payments.js';
 import { localNow } from '../web/src/api.js';
 
+delete process.env.USE_BEDROCK;
 delete process.env.GEMINI_API_KEY;
 delete process.env.ANTHROPIC_API_KEY;
 delete process.env.ANTHROPIC_AUTH_TOKEN;
