@@ -2,7 +2,7 @@
 
 **Interview in a few days, in the middle of winter? Upload your resume and know exactly what to study, hour by hour.**
 
-Live: https://43-204-232-124.sslip.io
+Live: https://43-204-232-124.sslip.io · [How it works](https://43-204-232-124.sslip.io/about.html)
 
 ![FrostPrep landing page](docs/landing.jpg)
 
@@ -39,7 +39,7 @@ Browser (React) --HTTPS--> EC2: Caddy -> Express API -> SQLite
 Lessons and answers are written by AI, so check anything important.
 
 ## Try it
-Open the live link, create an account with your email, enter the code you receive, upload a resume and make a
+Open the live link, create an account with your email, enter the code you receive, upload a resume (or try the sample) and make a
 plan. Tap **Use free**, press **Start** on a block, then **Start Blanket Mode**.
 
 ## Run it

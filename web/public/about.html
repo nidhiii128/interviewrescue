@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FrostPrep: how it works</title>
+<link rel="icon" href="icon.svg">
+<style>
+@font-face { font-family:Outfit; src:url(outfit.woff2) format('woff2'); font-weight:100 900; }
+* { box-sizing:border-box; margin:0; }
+html { scroll-snap-type:y proximity; scroll-behavior:smooth; background:#06284b; color-scheme:dark; }
+body { color:#f6fbff; font:18px/1.5 Outfit, system-ui, sans-serif; }
+.sky { position:fixed; inset:0; z-index:-1; overflow:hidden; background:linear-gradient(#051f3d, #0b4275 55%, #2f79b0); }
+.sky i { position:absolute; top:-12px; width:5px; height:5px; border-radius:50%; background:#fff; opacity:.7; animation:snow 14s linear infinite; }
+@keyframes snow { to { transform:translate(50px, 105vh); } }
+section { min-height:100vh; scroll-snap-align:start; display:flex; flex-direction:column; justify-content:center; max-width:1240px; margin:auto; padding:26px 32px; }
+h1 { font-size:clamp(2.6rem, 5.4vw, 4.7rem); line-height:1.04; letter-spacing:-.03em; font-weight:750; max-width:13ch; }
+h2 { font-size:clamp(1.7rem, 3vw, 2.5rem); line-height:1.15; letter-spacing:-.02em; }
+.lead { font-size:clamp(1.1rem, 1.8vw, 1.5rem); color:#d3e8f8; max-width:44ch; margin:24px 0 34px; }
+.brand { display:flex; align-items:center; gap:12px; font-size:1.5rem; font-weight:700; margin-bottom:34px; } .brand img { width:44px; }
+.row { display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
+a.go { padding:14px 30px; border-radius:99px; background:linear-gradient(#fff, #cfe9ff); color:#07305a; font-weight:700; text-decoration:none; }
+a.more { color:#bfe3ff; font-weight:600; padding:14px 10px; }
+a:focus-visible { outline:3px solid #8fd0ff; outline-offset:3px; }
+.split { display:grid; grid-template-columns:1.35fr 1fr; gap:40px; align-items:center; }
+.demo { padding:26px; border-radius:24px; background:rgba(6,36,68,.62); border:1px solid rgba(200,230,255,.4); box-shadow:0 24px 60px rgba(2,18,38,.45); }
+.demo p { display:flex; align-items:center; gap:14px; padding:11px 0; border-bottom:1px solid rgba(200,230,255,.18); } .demo .cap { color:#bfe3ff; padding-top:0; } .demo time { color:#bfe3ff; width:82px; } .demo em { margin-left:auto; font-style:normal; font-size:.85rem; padding:2px 12px; border-radius:99px; background:#ffd9d9; color:#8a1f1f; }
+.talk { display:flex; gap:16px; align-items:center; margin-top:20px; padding:16px; border-radius:16px; background:#eaf6ff; color:#07305a; } .talk b { display:block; } .talk span { display:flex; gap:4px; align-items:center; height:38px; }
+.talk u { width:5px; height:100%; border-radius:9px; background:#0f6cb5; animation:talk .9s ease-in-out infinite alternate; } .talk u:nth-child(2) { animation-delay:-.5s; } .talk u:nth-child(3) { animation-delay:-.2s; } .talk u:nth-child(4) { animation-delay:-.7s; } .talk u:nth-child(5) { animation-delay:-.35s; }
+@keyframes talk { from { transform:scaleY(.25); } }
+.sub { color:#d3e8f8; margin:6px 0 12px; }
+.map { width:100%; max-height:72vh; } .small { display:none; padding-left:22px; } .small li { margin:12px 0; }
+.box { fill:rgba(6,36,68,.82); stroke:rgba(200,230,255,.5); stroke-width:1.5; } .aws { fill:rgba(255,178,82,.09); stroke:#ffb852; stroke-width:2; stroke-dasharray:7 6; }
+.hot { fill:rgba(255,178,82,.2); stroke:#ffb852; stroke-width:2; }
+text { fill:#fff; font-family:Outfit, system-ui, sans-serif; } .t { font-size:21px; font-weight:700; } .d { font-size:15.5px; fill:#d3e8f8; } .tag { font-size:16px; font-weight:700; fill:#ffcf8a; }
+.wire { fill:none; stroke:#a0d8ff; stroke-width:2.5; stroke-dasharray:8 8; animation:flow 1s linear infinite; marker-end:url(#tip); } .warm { stroke:#ffc470; marker-end:url(#tipw); }
+@keyframes flow { to { stroke-dashoffset:-16; } }
+.n { fill:#fff; } .nt { fill:#07305a; font-size:16px; font-weight:800; text-anchor:middle; }
+@media (max-width:760px) { .split { grid-template-columns:1fr; } .map { display:none; } .small { display:block; } section { padding:40px 20px; } }
+@media (prefers-reduced-motion:reduce) { *, .sky i { animation:none !important; } html { scroll-behavior:auto; } }
+</style>
+</head>
+<body>
+<div class="sky" aria-hidden="true"><i style="left:6%"></i><i style="left:17%;animation-delay:-4s"></i><i style="left:31%;animation-delay:-9s"></i><i style="left:46%;animation-delay:-2s"></i><i style="left:58%;animation-delay:-11s"></i><i style="left:71%;animation-delay:-6s"></i><i style="left:83%;animation-delay:-13s"></i><i style="left:94%;animation-delay:-8s"></i></div>
+
+<section id="intro"><div class="split"><div>
+  <p class="brand"><img src="icon.svg" alt="">FrostPrep</p>
+  <h1>Interview in 3 days. Hands under the blanket.</h1>
+  <p class="lead">Give FrostPrep your resume and your interview time. It plans every hour you have left, then practises with you out loud, so your hands stay warm.</p>
+  <div class="row"><a class="go" href="./">Start preparing</a><a class="more" href="#system">See how it works</a></div>
+  </div>
+  <div class="demo" aria-hidden="true">
+    <p class="cap">Example evening</p>
+    <p><time>6:00 PM</time><b>Java</b><em>weak</em></p>
+    <p><time>6:55 PM</time><b>SQL</b><em>weak</em></p>
+    <p><time>7:50 PM</time><b>Your project</b></p>
+    <p><time>8:45 PM</time><b>Catch-up</b></p>
+    <div class="talk"><span><u></u><u></u><u></u><u></u><u></u></span><div><b>Blanket Mode</b>“How does a HashMap work inside?”</div></div>
+  </div></div>
+</section>
+
+<section id="system">
+  <h2>From resume to interview, running on AWS</h2>
+  <p class="sub">Follow the numbers. Everything in orange is AWS.</p>
+  <svg class="map" viewBox="0 0 1200 590" role="img" aria-labelledby="mt md">
+    <title id="mt">FrostPrep system architecture</title>
+    <desc id="md">The student's browser connects over HTTPS to an Amazon EC2 server in Mumbai. It runs Caddy, an Express API, the hour planner and a SQLite database. The API calls Google Gemini to read the resume and write lessons, and Amazon Polly, through an IAM role, for the voice. An interviewer receives the interview kit from the API.</desc>
+    <defs>
+      <marker id="tip" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#a0d8ff"/></marker>
+      <marker id="tipw" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="#ffc470"/></marker>
+    </defs>
+    <rect class="aws" x="318" y="12" width="870" height="402" rx="22"/><text class="tag" x="342" y="44">AWS, Mumbai region</text>
+    <rect class="hot" x="342" y="62" width="500" height="328" rx="18"/><text class="t" x="364" y="91">Amazon EC2</text><text class="d" x="500" y="91">runs the whole app</text>
+
+    <rect class="box" x="12" y="138" width="232" height="104" rx="16"/><text class="t" x="32" y="176">Student</text><text class="d" x="32" y="202">React app in the browser</text><text class="d" x="32" y="224">Resume + interview time</text>
+    <rect class="box" x="364" y="122" width="202" height="134" rx="14"/><text class="t" x="382" y="158">Caddy + API</text><text class="d" x="382" y="186">HTTPS, then Express</text><text class="d" x="382" y="208">JWT login</text><text class="d" x="382" y="230">Bookings</text>
+    <rect class="box" x="622" y="122" width="200" height="104" rx="14"/><text class="t" x="640" y="158">Hour planner</text><text class="d" x="640" y="184">Plain code, no AI</text><text class="d" x="640" y="206">Moves if you run late</text>
+    <rect class="box" x="622" y="286" width="200" height="84" rx="14"/><text class="t" x="640" y="322">SQLite</text><text class="d" x="640" y="348">Plans, lessons, audio</text>
+    <rect class="hot" x="936" y="122" width="230" height="124" rx="16"/><text class="t" x="956" y="158">Amazon Polly</text><text class="d" x="956" y="186">The voice of</text><text class="d" x="956" y="208">Blanket Mode</text>
+    <rect class="hot" x="936" y="296" width="230" height="84" rx="16"/><text class="t" x="956" y="330">IAM role</text><text class="d" x="956" y="356">No AWS keys stored</text>
+    <rect class="box" x="342" y="478" width="246" height="92" rx="16"/><text class="t" x="362" y="514">Google Gemini</text><text class="d" x="362" y="542">Finds topics, writes lessons</text>
+    <rect class="box" x="12" y="478" width="232" height="92" rx="16"/><text class="t" x="32" y="514">Interviewer</text><text class="d" x="32" y="542">Gets the interview kit</text>
+
+    <path class="wire" d="M244 190H360"/><path class="wire" d="M440 256V474"/><path class="wire" d="M566 174H618"/>
+    <path class="wire" d="M566 236C594 236 590 326 618 326"/>
+    <path class="wire warm" d="M465 122V107H884V184H932"/><path class="wire warm" d="M1051 296V250"/>
+    <path class="wire" d="M400 256V440H128V474"/>
+    <g><circle class="n" cx="300" cy="190" r="15"/><text class="nt" x="300" y="196">1</text>
+    <circle class="n" cx="440" cy="366" r="15"/><text class="nt" x="440" y="372">2</text>
+    <circle class="n" cx="593" cy="148" r="15"/><text class="nt" x="593" y="154">3</text>
+    <circle class="n" cx="884" cy="146" r="15"/><text class="nt" x="884" y="152">4</text>
+    <circle class="n" cx="256" cy="440" r="15"/><text class="nt" x="256" y="446">5</text></g>
+    <g class="d"><text class="d" x="626" y="462"><tspan font-weight="700" fill="#fff">1</tspan>  Student uploads a resume</text><text class="d" x="626" y="490"><tspan font-weight="700" fill="#fff">2</tspan>  Gemini finds the topics and writes lessons</text><text class="d" x="626" y="518"><tspan font-weight="700" fill="#fff">3</tspan>  The planner fills every free hour</text><text class="d" x="626" y="546"><tspan font-weight="700" fill="#fff">4</tspan>  Polly asks questions and speaks the answers</text><text class="d" x="626" y="574"><tspan font-weight="700" fill="#fff">5</tspan>  A booked interviewer gets topics and resume</text></g>
+  </svg>
+  <ol class="small"><li>The student uploads a resume to the app on <b>Amazon EC2</b>.</li><li>Google Gemini finds the topics and writes lessons.</li><li>The hour planner, plain code with no AI, fills every free hour.</li><li><b>Amazon Polly</b> asks questions and speaks the answers. An <b>IAM role</b> means no AWS keys are stored.</li><li>A booked interviewer gets the topics, and the resume if it is shared.</li></ol>
+</section>
+<script>
+// Down and up arrows, or Page Down and Page Up, move one full screen. Handy while recording.
+addEventListener('keydown', (e) => {
+  const to = { ArrowDown: 'system', PageDown: 'system', ArrowUp: 'intro', PageUp: 'intro' }[e.key];
+  if (to && innerWidth > 760) { e.preventDefault(); document.getElementById(to).scrollIntoView(); }
+});
+</script>
+</body>
+</html>
