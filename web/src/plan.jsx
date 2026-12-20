@@ -43,12 +43,18 @@ export function Review({ data, me, onChange, onBuilt }) {
 const LABEL = { buffer: 'Catch-up / free time', revision: 'Final revision: intro and projects' };
 
 // What to do inside one study block.
-function Cover({ topic, locked }) {
+function Cover({ topic, locked, studying }) {
   return (
-    <details className="cover">
+    <details className="cover" open={studying}>
       <summary>What to cover</summary>
       <b>Revise</b>
       <ul>{topic.notes.keyPoints.map((k) => <li key={k}>{k}</li>)}</ul>
+      {!locked && topic.notes.sampleAnswer && (
+        <>
+          <b>How to explain it</b>
+          <p className="answer">{topic.notes.sampleAnswer}</p>
+        </>
+      )}
       <b>Then answer these aloud (last third of the block)</b>
       {locked ? <p><i>Unlock to see the follow-up questions.</i></p> : <ul>{topic.notes.followUps.map((k) => <li key={k}>{k}</li>)}</ul>}
     </details>
@@ -140,7 +146,7 @@ export function Plan({ data, me, onChange, onEdit }) {
                 ) : <small>{b.status === 'pending' ? '' : b.status}</small>}
               </div>
               {b.kind === 'study' && topic.get(b.topicId)?.notes && (
-                <Cover topic={topic.get(b.topicId)} locked={data.locked} />
+                <Cover topic={topic.get(b.topicId)} locked={data.locked} studying={b.status === 'active'} />
               )}
               </Fragment>
             ))}

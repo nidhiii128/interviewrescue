@@ -93,14 +93,16 @@ export function Verify({ me, onDone, onLogout }) {
   return (
     <main className="narrow">
       <h1>Check your email</h1>
-      <p className="sub">Enter the 6-digit code for {me.email}.</p>
+      <p className="sub">We sent a 6-digit code to <b>{me.email}</b>. Check your spam folder too.</p>
       {testCode && <p className="notice">Testing mode: no email is sent. Your code is <b>{testCode}</b>.</p>}
       <form onSubmit={submit} className="card">
         <label>Code<input inputMode="numeric" autoComplete="one-time-code" maxLength="6" required value={code} onChange={(e) => setCode(e.target.value.trim())} /></label>
         {message && <p role="status">{message}</p>}
-        <button>Verify</button>
-        <button type="button" className="link" onClick={resend}>Send a new code</button>
-        <button type="button" className="link" onClick={onLogout}>Log out</button>
+        <div className="actions">
+          <button>Verify</button>
+          <button type="button" className="ghost" onClick={resend}>Send a new code</button>
+          <button type="button" className="link" onClick={onLogout}>← Use a different email</button>
+        </div>
       </form>
     </main>
   );

@@ -274,7 +274,7 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
     const status = err.status ?? (err.code === 'LIMIT_FILE_SIZE' ? 413 : 500);
     if (status >= 500) console.error(err);
     const message = status === 413 ? 'The upload is too large (files must be under 3 MB)'
-      : status >= 500 ? 'Something went wrong. If AI is on, check its key and credits.' : err.message;
+      : status >= 500 ? 'Something went wrong on our side. Please try again in a minute.' : err.message;
     res.status(status).json({ error: message });
   });
   app.locals.db = db;
