@@ -142,3 +142,8 @@ button.big { font-size:1.15rem; padding:15px 38px; }
 @media (prefers-reduced-motion:reduce) { *, *::before { animation:none !important; transition:none !important; } html { scroll-behavior:auto; } .scene i { display:none; } }
 .back { display:flex; gap:10px; align-items:center; color:var(--white); font-size:1.3rem; font-weight:650; text-decoration:none; }
 .mentor.picked { border:2px solid #fff; background:rgba(160,215,255,.25); } .mentor p { margin:4px 0; } .mentor .row { margin-top:auto; padding-top:8px; } .mentor strong { font-size:1.25rem; } h2.gap { margin-top:28px; }
+button.chip small { margin-left:2px; padding:1px 8px; border-radius:99px; background:rgba(255,185,185,.25); color:var(--bad); } button.chip.on small { background:#ffe0e0; color:#8a1f1f; }
+button.small { padding:6px 14px; font-size:.9rem; font-weight:500; } .acts { margin-top:10px; }
+a.join { display:inline-block; padding:10px 20px; border-radius:99px; background:linear-gradient(#fff, #cfe9ff); color:#07305a; font-weight:650; text-decoration:none; }
+.resume { white-space:pre-wrap; font-family:inherit; font-size:.98rem; max-height:420px; overflow-y:auto; } .kit { margin-bottom:18px; } .apply form { margin-top:18px; } .apply summary { font-size:1.2rem; }
+.deco ~ .sub { max-width:62ch; padding-right:70px; }

@@ -75,9 +75,10 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
   const costly = limit(20, 60 * 60 * 1000, (req) => req.userId);
 
   app.get('/api/auth/me', auth.requireLogin, (req, res) => {
-    res.json({ ...auth.me(req.user), mentors: Boolean(db.prepare('SELECT 1 FROM mentors LIMIT 1').get()), ai: aiEnabled(), paywall, payments: Boolean(payments), testPayments: Boolean(payments?.keyId?.startsWith('rzp_test_')), freeTesting, price: PRICE_PAISE / 100 });
+    res.json({ ...auth.me(req.user), ai: aiEnabled(), paywall, payments: Boolean(payments), testPayments: Boolean(payments?.keyId?.startsWith('rzp_test_')), freeTesting, price: PRICE_PAISE / 100 });
   });
   app.delete('/api/me', auth.requireLogin, (req, res) => {
+    db.prepare("UPDATE mentors SET active = 0, name = 'Former interviewer', about = '', email = '', link = '' WHERE email = ?").run(req.user.email);
     db.prepare('DELETE FROM users WHERE id = ?').run(req.userId);
     auth.clear(res);
     res.json({ ok: true });
@@ -263,7 +264,7 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
     res.json({ ok: true });
   });
 
-  const ctx = { db, user, admin, own, view, unlocked, payments, paywall, freeTesting, speak };
+  const ctx = { db, user, admin, own, view, unlocked, payments, paywall, freeTesting, speak, mailer };
   billingRoutes(app, ctx);
   mockRoutes(app, ctx);
   studyRoutes(app, ctx);

@@ -18,6 +18,7 @@ lose the first one deciding where to start.
    follow-up questions and links.
 4. **Blanket Mode** practises with you by voice. It reads a question aloud, waits while you answer, then reads
    the answer, so your hands stay warm.
+5. **Book a real interviewer** for a set time. They get your chosen topics, and your resume if you share it, before the call.
 
 ## Where AWS fits
 | Service | What it does here |
@@ -101,9 +102,12 @@ Use a paid Gemini tier before real students sign up, so their resumes are not us
 
 ## Features
 - **Mock interview:** 3 per interview. AI mode grades answers; basic mode shows key points to score yourself.
-- **Mentors:** a mock interview with a real person. An admin lists mentors, a student requests a time, the admin
-  confirms with a meeting link, and the student pays through Razorpay to see the link. Free sessions skip the payment.
-  Priced mentors need Razorpay keys; with `rzp_test_` keys the page says that no real money moves.
+- **Interviewers:** people apply under **Interviewers**, and an admin approves them. They add the hours they are free,
+  which are split into sessions. A student books one, ticks the topics to cover (weak areas are ticked already) and can
+  share their resume. The interviewer gets an interview kit: topics, questions with answers, the note, and the resume
+  if it was shared. Afterwards they send feedback. Both get an email when a session is booked.
+- **Paid sessions:** go through Razorpay and need its keys. The meeting link shows only after payment. An unpaid time is
+  held for 15 minutes. With `rzp_test_` keys the page says that no real money moves.
 - **Admin:** sign up, then run `npm run make-admin -- you@example.com` to see users, plans, revenue and reports.
 - **Plans:** each interview offers **Free** and **Premium ₹50**, side by side.
   While developing, Free unlocks everything with no payment so you can test. Set `FREE_TESTING=0` before launch;

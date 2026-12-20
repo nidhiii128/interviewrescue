@@ -202,22 +202,12 @@ test('free testing unlocks without payment, only while switched on', async (t) =
   assert.equal((await other(`/interviews/${locked.id}/free`, 'POST')).status, 403);
 });
 
-test('only admins add mentors and see stats; students book and report', async (t) => {
+test('only admins see stats; students report problems', async (t) => {
   const { signup, db } = await start(t);
   const boss = await signup('boss@example.test');
   const student = await signup('h@example.test');
   assert.equal((await student('/admin/stats')).status, 403);
-  assert.equal((await student('/mentors', 'POST', { name: 'X', price: 1 })).status, 403);
   db.prepare("UPDATE users SET role = 'admin' WHERE email = 'boss@example.test'").run();
-  await boss('/mentors', 'POST', { name: 'Test Mentor', expertise: 'Java', price: 0 });
-  assert.equal((await boss('/mentors', 'POST', { name: 'Paid', price: 500 })).status, 400, 'no price without a payment account');
-  const [mentor] = (await student('/mentors')).data;
-  await student('/bookings', 'POST', { mentorId: mentor.id, preferred: localNow(1), note: 'DSA' });
-  const [booking] = (await boss('/bookings')).data;
-  await boss(`/bookings/${booking.id}`, 'PATCH', { status: 'confirmed', reply: 'See you', link: 'https://meet.example.test/free' });
-  const [free] = (await student('/bookings')).data;
-  assert.equal(free.status, 'confirmed');
-  assert.equal(free.link, 'https://meet.example.test/free', 'a free session needs no payment');
   const plan = (await build(student)).data;
   await student(`/interviews/${plan.id}/reports`, 'POST', { topic: 'Java', comment: 'Wrong point' });
   const stats = (await boss('/admin/stats')).data;
@@ -451,38 +441,87 @@ test('Blanket Mode speaks only the student\'s own questions, and pays for each c
   assert.equal((await other(`/interviews/${mine.id}/study/${mine.topics[0].id}/speech/0/question`)).status, 404);
 });
 
-test('a mentor session is paid after it is confirmed, and only then shows the meeting link', async (t) => {
+const PROFILE = { name: 'Test Person', expertise: 'Java', about: '', price: 0, minutes: 30, link: 'https://meet.example.test/x' };
+const tomorrow = { date: localNow(1).slice(0, 10), from: '18:00', to: '19:30' };
+
+test('interviewers: apply, get approved, open times, and receive topics and a shared resume', async (t) => {
+  const { signup, db } = await start(t);
+  const boss = await signup('boss3@example.test');
+  db.prepare("UPDATE users SET role = 'admin' WHERE email = 'boss3@example.test'").run();
+  const pro = await signup('pro@example.test');
+  const student = await signup('n1@example.test');
+  const other = await signup('n2@example.test');
+
+  assert.equal((await pro('/mentors', 'POST', { ...PROFILE, link: 'javascript:alert(1)' })).status, 400);
+  assert.equal((await pro('/mentors', 'POST', { ...PROFILE, price: 99 })).status, 400, 'no price without a payment account');
+  assert.equal((await pro('/mentors', 'POST', PROFILE)).status, 200);
+  assert.deepEqual((await student('/mentors')).data, [], 'not listed before approval');
+  assert.equal((await student('/mentors/1/approve', 'POST')).status, 403);
+  await boss('/mentors/1/approve', 'POST');
+  assert.equal((await student('/interviewer/slots', 'POST', tomorrow)).status, 403);
+  assert.equal((await pro('/interviewer/slots', 'POST', { ...tomorrow, to: '17:00' })).status, 400);
+  assert.equal((await pro('/interviewer/slots', 'POST', tomorrow)).data.added, 3);
+  assert.equal((await pro('/interviewer/slots', 'POST', tomorrow)).status, 400, 'the same times are not added twice');
+  const [listed] = (await student('/mentors')).data;
+  assert.equal(listed.slots.length, 3);
+  assert.ok(!('link' in listed) && !('email' in listed));
+
+  const plan = (await student('/interviews', 'POST', interviewForm())).data;
+  const java = plan.topics.find((x) => x.name === 'Java');
+  const ask = { slotId: listed.slots[0].id, interviewId: plan.id, topics: ['Java', 'Not mine'], note: 'Backend role' };
+  assert.equal((await pro('/bookings', 'POST', ask)).status, 400, 'cannot book yourself');
+  assert.equal((await student('/bookings', 'POST', { ...ask, share: true })).status, 200);
+  assert.equal((await other('/bookings', 'POST', { slotId: ask.slotId, note: 'x' })).status, 409, 'one student per time');
+  const [booking] = (await student('/bookings')).data;
+  assert.deepEqual([booking.status, booking.link], ['confirmed', PROFILE.link]);
+
+  const kit = (await pro(`/interviewer/bookings/${booking.id}`)).data;
+  assert.deepEqual(kit.questions.map((q) => q.name), [java.name]);
+  assert.ok(kit.questions[0].questions.length);
+  assert.match(kit.resume, /Library Manager/);
+  assert.equal(kit.email, 'n1@example.test');
+  for (const who of [student, other, boss]) assert.equal((await who(`/interviewer/bookings/${booking.id}`)).status, 403);
+
+  await other('/bookings', 'POST', { slotId: listed.slots[1].id, interviewId: plan.id, note: 'hello', share: true });
+  const second = (await other('/bookings')).data[0];
+  assert.equal((await pro(`/interviewer/bookings/${second.id}`)).data.resume, '', 'nobody can share another student\'s resume');
+  await other(`/bookings/${second.id}/cancel`, 'POST');
+  assert.equal((await student('/mentors')).data[0].slots.length, 2, 'a cancelled time opens again');
+
+  await pro(`/interviewer/bookings/${booking.id}/feedback`, 'POST', { reply: 'Good start. Revise threads.' });
+  assert.deepEqual([(await student('/bookings')).data[0].status, (await student('/bookings')).data[0].reply], ['completed', 'Good start. Revise threads.']);
+});
+
+test('a priced interview is booked only after a verified payment, and an unpaid hold runs out', async (t) => {
   let orders = 0;
-  const asked = [];
-  const payments = { ...razorpay('test_key', 'test_secret'), createOrder: async (amount) => { asked.push(amount); return `order_m_${++orders}`; } };
+  const payments = { ...razorpay('test_key', 'test_secret'), createOrder: async () => `order_m_${++orders}` };
   const { signup, db } = await start(t, { payments });
-  const boss = await signup('boss2@example.test');
-  db.prepare("UPDATE users SET role = 'admin' WHERE email = 'boss2@example.test'").run();
-  await boss('/mentors', 'POST', { name: 'Test Mentor', expertise: 'Java', price: 199 });
-  const student = await signup('m1@example.test');
-  const other = await signup('m2@example.test');
-  const [mentor] = (await student('/mentors')).data;
-  assert.equal((await student('/bookings', 'POST', { mentorId: mentor.id, preferred: 'soon' })).status, 400);
-  await student('/bookings', 'POST', { mentorId: mentor.id, preferred: localNow(1) });
-  const mine = async () => (await student('/bookings')).data[0];
-  const { id } = await mine();
-  assert.equal((await student(`/bookings/${id}/order`, 'POST')).status, 400, 'not confirmed yet');
+  const pro = await signup('pro2@example.test');
+  db.prepare("UPDATE users SET role = 'admin' WHERE email = 'pro2@example.test'").run();
+  await pro('/mentors', 'POST', { ...PROFILE, price: 199 });
+  await pro('/interviewer/slots', 'POST', tomorrow);
+  const a = await signup('p1@example.test');
+  const b = await signup('p2@example.test');
+  const [slot] = (await a('/mentors')).data[0].slots;
+  const { id } = (await a('/bookings', 'POST', { slotId: slot.id, note: 'Java' })).data;
+  const mine = async () => (await a('/bookings')).data[0];
+  assert.deepEqual([(await mine()).status, (await mine()).link], ['unpaid', '']);
+  assert.equal((await pro('/interviewer')).data.bookings.length, 0);
+  assert.equal((await b('/bookings', 'POST', { slotId: slot.id, note: 'x' })).status, 409, 'held while paying');
+  assert.equal((await b(`/bookings/${id}/order`, 'POST')).status, 404);
 
-  assert.equal((await boss(`/bookings/${id}`, 'PATCH', { status: 'confirmed' })).status, 400, 'needs a link');
-  assert.equal((await boss(`/bookings/${id}`, 'PATCH', { status: 'confirmed', link: 'javascript:alert(1)' })).status, 400);
-  await boss(`/bookings/${id}`, 'PATCH', { status: 'confirmed', link: 'https://meet.example.test/x' });
-  assert.equal((await mine()).link, '', 'hidden until paid');
-  assert.equal((await other(`/bookings/${id}/order`, 'POST')).status, 404);
-
-  const order = (await student(`/bookings/${id}/order`, 'POST')).data;
-  assert.equal(order.amount, 19900);
-  assert.deepEqual(asked, [19900]);
-  const pay = (signature, who = student) => who(`/bookings/${id}/verify`, 'POST', { razorpay_order_id: order.orderId, razorpay_payment_id: 'pay_m', razorpay_signature: signature });
-  const good = createHmac('sha256', 'test_secret').update(`${order.orderId}|pay_m`).digest('hex');
-  assert.equal((await pay('bad')).status, 400);
-  assert.equal((await pay(good, other)).status, 404);
-  assert.equal((await mine()).paid, 0);
-  assert.equal((await pay(good)).status, 200);
-  assert.deepEqual([(await mine()).paid, (await mine()).link], [1, 'https://meet.example.test/x']);
-  assert.equal((await student(`/bookings/${id}/order`, 'POST')).status, 400, 'cannot pay twice');
+  const pay = async (who, booking, signature) => {
+    const order = (await who(`/bookings/${booking}/order`, 'POST')).data;
+    const good = createHmac('sha256', 'test_secret').update(`${order.orderId}|pay_m`).digest('hex');
+    return () => who(`/bookings/${booking}/verify`, 'POST', { razorpay_order_id: order.orderId, razorpay_payment_id: 'pay_m', razorpay_signature: signature ?? good });
+  };
+  assert.equal((await (await pay(a, id, 'bad'))()).status, 400);
+  const late = await pay(a, id);
+  db.prepare('UPDATE bookings SET created = 0 WHERE id = ?').run(id);
+  const next = (await b('/bookings', 'POST', { slotId: slot.id, note: 'x' })).data;
+  assert.equal((await late()).status, 409);
+  assert.equal((await mine()).status, 'refund', 'a late payment is not lost');
+  assert.equal((await (await pay(b, next.id))()).status, 200);
+  const [booked] = (await b('/bookings')).data;
+  assert.deepEqual([booked.status, booked.paid, booked.link], ['confirmed', 1, PROFILE.link]);
 });

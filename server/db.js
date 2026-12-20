@@ -27,6 +27,9 @@ export function openDb(file) {
       id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       mentor_id INTEGER NOT NULL REFERENCES mentors(id), preferred TEXT, note TEXT,
       status TEXT DEFAULT 'requested', reply TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS slots (
+      id INTEGER PRIMARY KEY, mentor_id INTEGER NOT NULL REFERENCES mentors(id) ON DELETE CASCADE,
+      start TEXT NOT NULL, booking_id INTEGER REFERENCES bookings(id) ON DELETE SET NULL, UNIQUE (mentor_id, start));
     CREATE TABLE IF NOT EXISTS payments (
       id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, interview_id INTEGER,
       order_id TEXT UNIQUE, payment_id TEXT, amount INTEGER, status TEXT, created INTEGER);
@@ -56,7 +59,13 @@ export function openDb(file) {
   add('mentors', 'about', "TEXT DEFAULT ''");
   add('bookings', 'price', 'INTEGER DEFAULT 0'); // rupees, fixed when the slot is requested
   add('bookings', 'paid', 'INTEGER DEFAULT 0');
-  add('bookings', 'link', "TEXT DEFAULT ''");
+  add('mentors', 'email', "TEXT DEFAULT ''"); // the interviewer's own FrostPrep account
+  add('mentors', 'link', "TEXT DEFAULT ''");
+  add('mentors', 'minutes', 'INTEGER DEFAULT 30');
+  add('bookings', 'topics', "TEXT DEFAULT '[]'");
+  add('bookings', 'interview_id', 'INTEGER');
+  add('bookings', 'share', 'INTEGER DEFAULT 0');
+  add('bookings', 'created', 'INTEGER DEFAULT 0');
   add('payments', 'booking_id', 'INTEGER');
   add('interviews', 'study_min', 'INTEGER DEFAULT 45');
   add('interviews', 'break_min', 'INTEGER DEFAULT 10');

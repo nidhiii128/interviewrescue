@@ -44,7 +44,7 @@ export function Review({ data, me, onChange, onBuilt }) {
 
 const LABEL = { buffer: 'Catch-up / free time', revision: 'Final revision: intro and projects' };
 
-export function Plan({ data, me, onChange, onEdit }) {
+export function Plan({ data, me, onChange, onEdit, onBook }) {
   const [message, setMessage] = useState(data.message ?? '');
   const [mocking, setMocking] = useState(false);
   const topic = new Map(data.topics.map((t) => [t.id, t]));
@@ -100,7 +100,8 @@ export function Plan({ data, me, onChange, onEdit }) {
         {data.skipped.length > 0 && <p className="notice"><b>Left out, not enough time:</b> {names(data.skipped)}. Skim their notes if you can.</p>}
         {data.partial.length > 0 && <p className="notice"><b>Cut short:</b> {names(data.partial)}.</p>}
         <div className="row">
-          {!data.locked && <button onClick={() => setMocking(true)}>Take a mock interview</button>}
+          {!data.locked && <button onClick={() => setMocking(true)}>Practise with AI</button>}
+          <button className="ghost" onClick={onBook}>Book a real interviewer</button>
           <button className="link" onClick={onEdit}>Edit topics and rebuild</button>
         </div>
         {data.locked && <Unlock interviewId={data.id} me={me} onDone={onChange} />}

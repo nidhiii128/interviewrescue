@@ -2,7 +2,8 @@ import { createRoot } from 'react-dom/client';
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Review, Plan } from './plan.jsx';
-import { Account, Admin, Mentors } from './pages.jsx';
+import { Account, Admin } from './pages.jsx';
+import { Mentors } from './mentors.jsx';
 import { Auth, Verify } from './auth.jsx';
 import { Assistant } from './assistant.jsx';
 import { Landing } from './landing.jsx';
@@ -54,10 +55,10 @@ function App() {
     <main>
       <header>
         <button className="link brand" onClick={home}><Flake size={28} /> FrostPrep</button>
-        <nav>{(me.mentors || me.role === 'admin') && tab('mentors', 'Mentors')}{tab('account', 'Account')}{me.role === 'admin' && tab('admin', 'Admin')}<button className="link" onClick={logout}>Log out</button></nav>
+        <nav>{tab('mentors', 'Interviewers')}{tab('account', 'Account')}{me.role === 'admin' && tab('admin', 'Admin')}<button className="link" onClick={logout}>Log out</button></nav>
       </header>
       {!me.ai && <p className="notice">Basic mode: topics and notes come from built-in templates. Add an AI key for notes written from your resume.</p>}
-      {page === 'mentors' && <Mentors me={me} />}
+      {page === 'mentors' && <Mentors me={me} plans={list} planId={current?.id} />}
       {page === 'account' && <Account me={me} onGone={signedOut} />}
       {page === 'admin' && <Admin />}
       {page === 'home' && !current && !loaded && <Loader />}
@@ -81,7 +82,7 @@ function App() {
       )}
       {page === 'home' && current && (!current.built || editing
         ? <Review key={current.id} data={current} me={me} onChange={setCurrent} onBuilt={(x) => { setCurrent(x); setEditing(false); }} />
-        : <Plan data={current} me={me} onChange={setCurrent} onEdit={() => setEditing(true)} />)}
+        : <Plan data={current} me={me} onChange={setCurrent} onEdit={() => setEditing(true)} onBook={() => { setPage('mentors'); window.scrollTo(0, 0); }} />)}
     </main>
   );
 }
