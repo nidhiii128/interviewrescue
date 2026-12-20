@@ -101,7 +101,9 @@ Use a paid Gemini tier before real students sign up, so their resumes are not us
 
 ## Features
 - **Mock interview:** 3 per interview. AI mode grades answers; basic mode shows key points to score yourself.
-- **Mentors:** an admin adds real mentors, students request a slot, the admin replies. Mentor fees are not collected in the app.
+- **Mentors:** a mock interview with a real person. An admin lists mentors, a student requests a time, the admin
+  confirms with a meeting link, and the student pays through Razorpay to see the link. Free sessions skip the payment.
+  Priced mentors need Razorpay keys; with `rzp_test_` keys the page says that no real money moves.
 - **Admin:** sign up, then run `npm run make-admin -- you@example.com` to see users, plans, revenue and reports.
 - **Plans:** each interview offers **Free** and **Premium ₹50**, side by side.
   While developing, Free unlocks everything with no payment so you can test. Set `FREE_TESTING=0` before launch;

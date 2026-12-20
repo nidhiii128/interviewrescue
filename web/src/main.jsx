@@ -57,7 +57,7 @@ function App() {
         <nav>{(me.mentors || me.role === 'admin') && tab('mentors', 'Mentors')}{tab('account', 'Account')}{me.role === 'admin' && tab('admin', 'Admin')}<button className="link" onClick={logout}>Log out</button></nav>
       </header>
       {!me.ai && <p className="notice">Basic mode: topics and notes come from built-in templates. Add an AI key for notes written from your resume.</p>}
-      {page === 'mentors' && <Mentors admin={me.role === 'admin'} />}
+      {page === 'mentors' && <Mentors me={me} />}
       {page === 'account' && <Account me={me} onGone={signedOut} />}
       {page === 'admin' && <Admin />}
       {page === 'home' && !current && !loaded && <Loader />}

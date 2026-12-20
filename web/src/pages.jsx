@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { api } from './api.js';
+import { api, localNow } from './api.js';
+import { checkout } from './unlock.jsx';
+import { Flake, Loader } from './winter.jsx';
 
 function useAction() {
   const [message, setMessage] = useState('');
@@ -13,9 +15,16 @@ const submit = (fn) => (e) => {
   fn(Object.fromEntries(new FormData(e.target)), e.target);
 };
 
-export function Mentors({ admin }) {
-  const [mentors, setMentors] = useState([]);
+const rupees = (n) => (n ? `₹${n}` : 'Free');
+const when = (s) => new Date(s).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const STAGE = { requested: 'Waiting for the mentor', confirmed: 'Confirmed', declined: 'Declined', completed: 'Completed' };
+
+// A mock interview with a real person: request a time, the mentor confirms, pay, get the link.
+export function Mentors({ me }) {
+  const admin = me.role === 'admin';
+  const [mentors, setMentors] = useState(null);
   const [bookings, setBookings] = useState([]);
+  const [chosen, setChosen] = useState(null);
   const [message, act] = useAction();
   const load = async () => { setMentors(await api('/mentors')); setBookings(await api('/bookings')); };
   useEffect(() => { act(load); }, []);
@@ -24,42 +33,66 @@ export function Mentors({ admin }) {
     form?.reset();
     await load();
   }, done);
+  const pay = (b) => act(async () => {
+    const order = await api(`/bookings/${b.id}/order`, { method: 'POST' });
+    await checkout(order, (reply) => send(`/bookings/${b.id}/verify`, 'POST', reply, 'Payment received. Your meeting link is below.'));
+  });
+  if (!mentors) return message ? <p className="error" role="alert">{message}</p> : <Loader />;
+  const mentor = mentors.find((m) => m.id === chosen);
 
   return (
     <>
       {message && <p className="toast" role="status">{message}</p>}
       <div className="card">
-        <h2>Mock interview with a person</h2>
+        <Flake size={90} className="deco" />
+        <h1>Practise with a real person</h1>
+        <p className="sub">Choose a mentor and a time. You pay only after they confirm, then you get the meeting link.</p>
         {mentors.length === 0 && <p>No mentors are listed yet.</p>}
-        {mentors.map((m) => (
-          <div key={m.id} className="topic">
-            <b>{m.name}</b> · {m.expertise} · ₹{m.price}
-            {admin && <> <button className="link" onClick={() => send(`/mentors/${m.id}`, 'DELETE')}>Remove</button></>}
-          </div>
-        ))}
-        {mentors.length > 0 && (
-          <form onSubmit={submit((f, form) => send('/bookings', 'POST', f, 'Request sent. Watch this page for the reply.', form))}>
-            <label>Mentor<select name="mentorId">{mentors.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
-            <label>Preferred date and time<input name="preferred" type="datetime-local" required /></label>
-            <label>What do you want to practise?<textarea name="note" rows="2" /></label>
-            <button>Request a slot</button>
+        <div className="tiles">
+          {mentors.map((m) => (
+            <div key={m.id} className={`tile mentor ${m.id === chosen ? 'picked' : ''}`}>
+              <b>{m.name}</b>
+              <span>{m.expertise}</span>
+              {m.about && <p>{m.about}</p>}
+              <div className="row spread">
+                <strong>{rupees(m.price)}</strong>
+                {admin
+                  ? <button className="link" onClick={() => confirm(`Remove ${m.name}?`) && send(`/mentors/${m.id}`, 'DELETE')}>Remove</button>
+                  : <button aria-pressed={m.id === chosen} onClick={() => setChosen(m.id)}>{m.id === chosen ? 'Chosen' : 'Choose'}</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+        {mentor && !admin && (
+          <form key={mentor.id} onSubmit={submit((f, form) => send('/bookings', 'POST', { ...f, mentorId: mentor.id }, 'Request sent. The reply will show on this page.', form))}>
+            <h2 className="gap">Book {mentor.name}</h2>
+            <label>Date and time you prefer<input name="preferred" type="datetime-local" min={localNow()} required /></label>
+            <label>What do you want to practise?<textarea name="note" rows="2" maxLength="500" placeholder="Java and my project, for a backend role" /></label>
+            <button>Request this slot</button>
           </form>
         )}
       </div>
       <div className="card">
-        <h2>{admin ? 'All requests' : 'My requests'}</h2>
+        <h2>{admin ? 'All requests' : 'My sessions'}</h2>
         {bookings.length === 0 && <p>None yet.</p>}
         {bookings.map((b) => (
           <div key={b.id} className="topic">
-            <b>{b.mentor}</b> · {b.preferred.replace('T', ' ')} · {b.status}
-            {admin && <div>{b.email}: {b.note}</div>}
-            {b.reply && <div>Reply: {b.reply}</div>}
+            <div className="row spread">
+              <span><b>{b.mentor}</b> · {when(b.preferred)} · {rupees(b.price)}</span>
+              <span className={`badge ${b.status === 'confirmed' || b.status === 'completed' ? 'good' : ''}`}>{STAGE[b.status]}{b.paid ? ', paid' : ''}</span>
+            </div>
+            {admin && <p>{b.email}{b.note && `: ${b.note}`}</p>}
+            {!admin && b.reply && <p>{b.reply}</p>}
+            {!admin && b.status === 'confirmed' && b.price > 0 && !b.paid && (
+              <p><button onClick={() => pay(b)}>Pay {rupees(b.price)} to get the meeting link</button>
+                {me.testPayments && <small> Test payment: no real money moves.</small>}</p>
+            )}
+            {!admin && b.link && <p><a href={b.link} target="_blank" rel="noreferrer">Join the meeting ↗</a></p>}
             {admin && (
               <form className="row" onSubmit={submit((f) => send(`/bookings/${b.id}`, 'PATCH', f, 'Saved'))}>
-                <select name="status" defaultValue={b.status}>
-                  {['requested', 'confirmed', 'declined', 'completed'].map((s) => <option key={s}>{s}</option>)}
-                </select>
-                <input name="reply" defaultValue={b.reply} placeholder="Meeting link or message" />
+                <select name="status" aria-label="Status" defaultValue={b.status}>{Object.keys(STAGE).map((s) => <option key={s}>{s}</option>)}</select>
+                <input name="link" type="url" aria-label="Meeting link" defaultValue={b.link} placeholder="Meeting link, https://..." />
+                <input name="reply" aria-label="Message" defaultValue={b.reply} placeholder="Message to the student" />
                 <button>Save</button>
               </form>
             )}
@@ -69,9 +102,11 @@ export function Mentors({ admin }) {
       {admin && (
         <form className="card" onSubmit={submit((f, form) => send('/mentors', 'POST', f, 'Mentor added', form))}>
           <h2>Add a mentor</h2>
-          <label>Name<input name="name" required /></label>
-          <label>Expertise<input name="expertise" placeholder="Java, DSA, HR" /></label>
-          <label>Price in ₹<input name="price" type="number" min="0" required /></label>
+          <p className="sub">Add only real people who agreed to be listed.</p>
+          <label>Name<input name="name" maxLength="80" required /></label>
+          <label>Expertise<input name="expertise" maxLength="200" placeholder="Java, DSA, HR" /></label>
+          <label>About<textarea name="about" rows="2" maxLength="400" placeholder="What they do and how they can help" /></label>
+          <label>Price in ₹ {!me.payments && '(0 until Razorpay keys are added)'}<input name="price" type="number" min="0" max="10000" defaultValue={me.payments ? '' : 0} required /></label>
           <button>Add</button>
         </form>
       )}

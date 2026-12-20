@@ -209,12 +209,15 @@ test('only admins add mentors and see stats; students book and report', async (t
   assert.equal((await student('/admin/stats')).status, 403);
   assert.equal((await student('/mentors', 'POST', { name: 'X', price: 1 })).status, 403);
   db.prepare("UPDATE users SET role = 'admin' WHERE email = 'boss@example.test'").run();
-  await boss('/mentors', 'POST', { name: 'Test Mentor', expertise: 'Java', price: 500 });
+  await boss('/mentors', 'POST', { name: 'Test Mentor', expertise: 'Java', price: 0 });
+  assert.equal((await boss('/mentors', 'POST', { name: 'Paid', price: 500 })).status, 400, 'no price without a payment account');
   const [mentor] = (await student('/mentors')).data;
   await student('/bookings', 'POST', { mentorId: mentor.id, preferred: localNow(1), note: 'DSA' });
   const [booking] = (await boss('/bookings')).data;
-  await boss(`/bookings/${booking.id}`, 'PATCH', { status: 'confirmed', reply: 'See you' });
-  assert.equal((await student('/bookings')).data[0].status, 'confirmed');
+  await boss(`/bookings/${booking.id}`, 'PATCH', { status: 'confirmed', reply: 'See you', link: 'https://meet.example.test/free' });
+  const [free] = (await student('/bookings')).data;
+  assert.equal(free.status, 'confirmed');
+  assert.equal(free.link, 'https://meet.example.test/free', 'a free session needs no payment');
   const plan = (await build(student)).data;
   await student(`/interviews/${plan.id}/reports`, 'POST', { topic: 'Java', comment: 'Wrong point' });
   const stats = (await boss('/admin/stats')).data;
@@ -446,4 +449,40 @@ test('Blanket Mode speaks only the student\'s own questions, and pays for each c
   const other = await silent.signup('blanket@example.test');
   const mine = (await other('/interviews', 'POST', interviewForm())).data;
   assert.equal((await other(`/interviews/${mine.id}/study/${mine.topics[0].id}/speech/0/question`)).status, 404);
+});
+
+test('a mentor session is paid after it is confirmed, and only then shows the meeting link', async (t) => {
+  let orders = 0;
+  const asked = [];
+  const payments = { ...razorpay('test_key', 'test_secret'), createOrder: async (amount) => { asked.push(amount); return `order_m_${++orders}`; } };
+  const { signup, db } = await start(t, { payments });
+  const boss = await signup('boss2@example.test');
+  db.prepare("UPDATE users SET role = 'admin' WHERE email = 'boss2@example.test'").run();
+  await boss('/mentors', 'POST', { name: 'Test Mentor', expertise: 'Java', price: 199 });
+  const student = await signup('m1@example.test');
+  const other = await signup('m2@example.test');
+  const [mentor] = (await student('/mentors')).data;
+  assert.equal((await student('/bookings', 'POST', { mentorId: mentor.id, preferred: 'soon' })).status, 400);
+  await student('/bookings', 'POST', { mentorId: mentor.id, preferred: localNow(1) });
+  const mine = async () => (await student('/bookings')).data[0];
+  const { id } = await mine();
+  assert.equal((await student(`/bookings/${id}/order`, 'POST')).status, 400, 'not confirmed yet');
+
+  assert.equal((await boss(`/bookings/${id}`, 'PATCH', { status: 'confirmed' })).status, 400, 'needs a link');
+  assert.equal((await boss(`/bookings/${id}`, 'PATCH', { status: 'confirmed', link: 'javascript:alert(1)' })).status, 400);
+  await boss(`/bookings/${id}`, 'PATCH', { status: 'confirmed', link: 'https://meet.example.test/x' });
+  assert.equal((await mine()).link, '', 'hidden until paid');
+  assert.equal((await other(`/bookings/${id}/order`, 'POST')).status, 404);
+
+  const order = (await student(`/bookings/${id}/order`, 'POST')).data;
+  assert.equal(order.amount, 19900);
+  assert.deepEqual(asked, [19900]);
+  const pay = (signature, who = student) => who(`/bookings/${id}/verify`, 'POST', { razorpay_order_id: order.orderId, razorpay_payment_id: 'pay_m', razorpay_signature: signature });
+  const good = createHmac('sha256', 'test_secret').update(`${order.orderId}|pay_m`).digest('hex');
+  assert.equal((await pay('bad')).status, 400);
+  assert.equal((await pay(good, other)).status, 404);
+  assert.equal((await mine()).paid, 0);
+  assert.equal((await pay(good)).status, 200);
+  assert.deepEqual([(await mine()).paid, (await mine()).link], [1, 'https://meet.example.test/x']);
+  assert.equal((await student(`/bookings/${id}/order`, 'POST')).status, 400, 'cannot pay twice');
 });

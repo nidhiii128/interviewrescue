@@ -53,6 +53,11 @@ export function openDb(file) {
   add('users', 'last_seen', 'INTEGER DEFAULT 0');
   add('users', 'free_interview', 'INTEGER');
   add('interviews', 'paid', 'INTEGER DEFAULT 0');
+  add('mentors', 'about', "TEXT DEFAULT ''");
+  add('bookings', 'price', 'INTEGER DEFAULT 0'); // rupees, fixed when the slot is requested
+  add('bookings', 'paid', 'INTEGER DEFAULT 0');
+  add('bookings', 'link', "TEXT DEFAULT ''");
+  add('payments', 'booking_id', 'INTEGER');
   add('interviews', 'study_min', 'INTEGER DEFAULT 45');
   add('interviews', 'break_min', 'INTEGER DEFAULT 10');
   add('users', 'verified', 'INTEGER DEFAULT 0');

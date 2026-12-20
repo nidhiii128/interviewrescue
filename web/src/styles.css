@@ -141,3 +141,4 @@ button.big { font-size:1.15rem; padding:15px 38px; }
 }
 @media (prefers-reduced-motion:reduce) { *, *::before { animation:none !important; transition:none !important; } html { scroll-behavior:auto; } .scene i { display:none; } }
 .back { display:flex; gap:10px; align-items:center; color:var(--white); font-size:1.3rem; font-weight:650; text-decoration:none; }
+.mentor.picked { border:2px solid #fff; background:rgba(160,215,255,.25); } .mentor p { margin:4px 0; } .mentor .row { margin-top:auto; padding-top:8px; } .mentor strong { font-size:1.25rem; } h2.gap { margin-top:28px; }

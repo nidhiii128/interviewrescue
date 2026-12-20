@@ -10,18 +10,20 @@ const loadCheckout = () => new Promise((resolve, reject) => {
   document.body.append(script);
 });
 
+// Opens the Razorpay window for an order made by our server, then passes on its signed reply.
+export async function checkout(order, onPaid) {
+  await loadCheckout();
+  new window.Razorpay({ key: order.keyId, order_id: order.orderId, amount: order.amount, currency: 'INR', name: 'FrostPrep', handler: onPaid }).open();
+}
+
 export function Unlock({ interviewId, me, onDone }) {
   const [error, setError] = useState('');
   const pay = async () => {
     setError('');
     try {
       const order = await api(`/interviews/${interviewId}/order`, { method: 'POST' });
-      await loadCheckout();
-      new window.Razorpay({
-        key: order.keyId, order_id: order.orderId, amount: order.amount, currency: 'INR', name: 'FrostPrep',
-        handler: (reply) => api(`/interviews/${interviewId}/verify`, { method: 'POST', body: reply })
-          .then(onDone).catch((e) => setError(e.message)),
-      }).open();
+      await checkout(order, (reply) => api(`/interviews/${interviewId}/verify`, { method: 'POST', body: reply })
+        .then(onDone).catch((e) => setError(e.message)));
     } catch (e) { setError(e.message); }
   };
   const free = async () => {

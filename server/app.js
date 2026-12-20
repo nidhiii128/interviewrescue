@@ -75,7 +75,7 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
   const costly = limit(20, 60 * 60 * 1000, (req) => req.userId);
 
   app.get('/api/auth/me', auth.requireLogin, (req, res) => {
-    res.json({ ...auth.me(req.user), mentors: Boolean(db.prepare('SELECT 1 FROM mentors LIMIT 1').get()), ai: aiEnabled(), paywall, payments: Boolean(payments), freeTesting, price: PRICE_PAISE / 100 });
+    res.json({ ...auth.me(req.user), mentors: Boolean(db.prepare('SELECT 1 FROM mentors LIMIT 1').get()), ai: aiEnabled(), paywall, payments: Boolean(payments), testPayments: Boolean(payments?.keyId?.startsWith('rzp_test_')), freeTesting, price: PRICE_PAISE / 100 });
   });
   app.delete('/api/me', auth.requireLogin, (req, res) => {
     db.prepare('DELETE FROM users WHERE id = ?').run(req.userId);
