@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, localNow } from './api.js';
 import { Unlock } from './unlock.jsx';
 import { Flake, Loader } from './winter.jsx';
+import { SAMPLE_JD, SAMPLE_RESUME } from '../../server/sample.js';
 import { buildSlots, toMin, MAX_DAYS } from '../../server/scheduler.js';
 
 const TIMES = [['Morning, 6 am', '06:00'], ['Afternoon, 2 pm', '14:00'], ['Evening, 6 pm', '18:00'], ['Night, 9 pm', '21:00']];
@@ -83,15 +84,19 @@ export function Assistant({ me, onDone }) {
   const ready = Boolean(date && time && start);
   const canBuild = ready && hours >= 0.5 && hours <= 12 && buildSlots({ ...when(), now: localNow() }).length > 0;
 
-  const upload = (file) => run(async () => {
+  const upload = (file, job = jd) => run(async () => {
     const form = new FormData();
     form.set('resume', file);
-    form.set('jd', jd);
+    form.set('jd', job);
     form.set('now', localNow());
     Object.entries(when()).forEach(([k, v]) => form.set(k, v));
     setData(await api('/interviews', { method: 'POST', form }));
     setRemoved(new Set()); setWeak(new Set()); setExtra([]); setStep('found');
   });
+  const trySample = () => {
+    setJd(SAMPLE_JD); setDate(localNow(3).slice(0, 10));
+    upload(new File([SAMPLE_RESUME], 'sample-resume.txt', { type: 'text/plain' }), SAMPLE_JD);
+  };
   const all = [...(data?.topics ?? []), ...extra];
   const kept = all.filter((t) => !removed.has(t.id));
   // Skills the reader missed. Negative ids mark them as new; the server numbers them.
@@ -119,6 +124,7 @@ export function Assistant({ me, onDone }) {
         <span>{data ? 'Upload a different resume' : 'Upload resume (PDF, DOCX or TXT)'}</span>
         <input type="file" accept=".pdf,.docx,.txt" disabled={busy} onChange={(e) => e.target.files[0] && upload(e.target.files[0])} />
       </label>
+      {step === 'upload' && <p><button type="button" className="ghost" disabled={busy} onClick={trySample}>No resume here? Try with a sample</button></p>}
       {step === 'upload' && (
         <details>
           <summary>Add a job description (optional)</summary>

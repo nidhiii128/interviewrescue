@@ -221,6 +221,16 @@ export function Mentors({ me, plans, planId }) {
           ))}
         </section>
       )}
+      {admin && (
+        <section className="card">
+          <h2>Demo data</h2>
+          <p className="sub">Adds three interviewers marked "Demo" with open times{mine ? ', and a sample student who has booked you' : '. Add yourself as an interviewer first to also get a sample student'}.</p>
+          <div className="row">
+            <button onClick={() => send('/demo', 'POST', undefined, 'Demo data added.')}>Add demo data</button>
+            <button className="ghost" onClick={() => send('/demo', 'DELETE', undefined, 'Demo data removed.')}>Remove demo data</button>
+          </div>
+        </section>
+      )}
       {!mine && (
         <details className="card apply">
           <summary>Become an interviewer</summary>

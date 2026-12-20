@@ -15,6 +15,7 @@ import { billingRoutes, PRICE_PAISE } from './routes/billing.js';
 import { studyRoutes } from './routes/study.js';
 import { mockRoutes } from './routes/mocks.js';
 import { mentorRoutes } from './routes/mentors.js';
+import { demoRoutes } from './routes/demo.js';
 import { adminRoutes } from './routes/admin.js';
 import { aiEnabled, explainTopics, extractTopics } from './ai.js';
 import { buildPlan, fromMin, rankTopics, reschedule, toMin, MAX_DAYS } from './scheduler.js';
@@ -269,6 +270,7 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
   mockRoutes(app, ctx);
   studyRoutes(app, ctx);
   mentorRoutes(app, ctx);
+  demoRoutes(app, ctx);
   adminRoutes(app, ctx);
 
   const dist = fileURLToPath(new URL('../web/dist', import.meta.url));

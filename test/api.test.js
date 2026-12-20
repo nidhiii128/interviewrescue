@@ -525,3 +525,25 @@ test('a priced interview is booked only after a verified payment, and an unpaid 
   const [booked] = (await b('/bookings')).data;
   assert.deepEqual([booked.status, booked.paid, booked.link], ['confirmed', 1, PROFILE.link]);
 });
+
+test('demo data: admins only, clearly marked, repeatable and removable', async (t) => {
+  const { signup, db } = await start(t);
+  const boss = await signup('boss4@example.test');
+  const student = await signup('d1@example.test');
+  assert.equal((await student('/demo', 'POST')).status, 403);
+  db.prepare("UPDATE users SET role = 'admin' WHERE email = 'boss4@example.test'").run();
+  await boss('/mentors', 'POST', PROFILE);
+  for (let i = 0; i < 2; i++) assert.equal((await boss('/demo', 'POST')).data.booked, true);
+  const demo = (await student('/mentors')).data.filter((m) => m.name.startsWith('Demo: '));
+  assert.equal(demo.length, 3);
+  assert.ok(demo.every((m) => m.slots.length === 12 && /not a real person/.test(m.about)));
+  const { bookings } = (await boss('/interviewer')).data;
+  assert.equal(bookings.length, 1);
+  const kit = (await boss(`/interviewer/bookings/${bookings[0].id}`)).data;
+  assert.ok(kit.questions.length >= 4 && kit.questions.every((q) => q.questions.length));
+  assert.match(kit.resume, /Campus Cart/);
+  assert.equal((await student('/bookings', 'POST', { slotId: demo[0].slots[0].id, note: 'Java' })).status, 200);
+  assert.equal((await boss('/demo', 'DELETE')).status, 200);
+  assert.deepEqual((await student('/mentors')).data.map((m) => m.name), [PROFILE.name]);
+  assert.equal((await boss('/interviewer')).data.bookings.length, 0);
+});

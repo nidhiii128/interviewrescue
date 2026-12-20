@@ -18,7 +18,7 @@ export const indiaNow = () => new Date(Date.now() + 330 * 60 * 1000).toISOString
 
 export function mentorRoutes(app, { db, user, admin, payments, mailer }) {
   const often = limit(30, 60 * 60 * 1000, (req) => req.userId);
-  const tell = (to, subject, body) => mailer?.sendNote?.(to, subject, body)?.catch((e) => console.error('Booking email failed:', e.message));
+  const tell = (to, subject, body) => !to.endsWith('.invalid') && mailer?.sendNote?.(to, subject, body)?.catch((e) => console.error('Booking email failed:', e.message));
   const mentorOf = (u) => db.prepare('SELECT * FROM mentors WHERE email = ? AND active != 0').get(u.email);
   // A time is open when nobody holds it, or the holder never paid.
   const OPEN = `(s.booking_id IS NULL OR EXISTS (SELECT 1 FROM bookings b WHERE b.id = s.booking_id AND b.status = 'unpaid' AND b.created < ?))`;
