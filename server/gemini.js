@@ -15,7 +15,7 @@ export async function askGemini(schema, system, content) {
       const res = await fetch(URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-        signal: AbortSignal.timeout(60 * 1000),
+        signal: AbortSignal.timeout(120 * 1000),
         body: JSON.stringify({
           model,
           system_instruction: system,

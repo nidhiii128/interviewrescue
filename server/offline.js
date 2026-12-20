@@ -183,3 +183,16 @@ export function offlineExplain(topic) {
     followUps: FOLLOW_UPS[topic.name] ?? [`Where did you use ${topic.name}?`, `What is difficult about ${topic.name}?`],
   };
 }
+
+// A short study page from the saved notes, for when there is no AI.
+export function offlineStudy(topic) {
+  const notes = topic.notes ?? offlineExplain(topic);
+  return {
+    basic: true,
+    overview: `These are the points to revise for ${topic.name}.`, whyAsked: '',
+    sections: notes.keyPoints.map((title) => ({ title, explanation: 'Read about this, then explain it aloud in your own words.', points: [], code: '', tip: '' })),
+    tools: [],
+    questions: notes.followUps.map((question) => ({ question, answer: notes.sampleAnswer, level: 'medium' })),
+    deeper: [],
+  };
+}

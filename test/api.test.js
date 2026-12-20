@@ -384,3 +384,40 @@ test('with a Gemini key the reply is read, and busy models fall back', async (t)
   assert.equal((await extractTopics(RESUME, '')).mode, 'basic');
   assert.ok(stub.mock.callCount() > 1, 'other models were tried');
 });
+
+test('a study page is written once, shared for skills, and keeps progress', async (t) => {
+  const { signup } = await start(t);
+  const me = await signup('study@example.test');
+  const created = (await me('/interviews', 'POST', interviewForm())).data;
+  const java = created.topics.find((x) => x.name === 'Java');
+  const path = `/interviews/${created.id}/study/${java.id}`;
+  const basic = (await me(path)).data;
+  assert.equal(basic.basic, true);
+  assert.ok(basic.sections.length && basic.resources.some((r) => r.url === 'https://dev.java/learn/'));
+
+  const lesson = { overview: 'o', whyAsked: 'w', tools: [], sections: Array.from({ length: 4 }, (_, i) => ({ title: `S${i}`, explanation: 'e', points: [], code: '', tip: '' })) };
+  const practice = { deeper: [], questions: Array.from({ length: 25 }, (_, i) => ({ question: `Q${i}`, answer: 'a', level: 'easy' })) };
+  process.env.GEMINI_API_KEY = 'test-key';
+  t.after(() => { delete process.env.GEMINI_API_KEY; });
+  const real = globalThis.fetch;
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (!String(url).includes('googleapis')) return real(url, options);
+    calls++;
+    const body = JSON.parse(options.body).response_format.schema.properties.sections ? lesson : practice;
+    return new Response(JSON.stringify({ status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: JSON.stringify(body) }] }] }));
+  });
+  const [a, b] = await Promise.all([me(path), me(path)]);
+  assert.equal(a.data.questions.length, 25);
+  assert.equal(b.data.basic, undefined);
+  assert.equal(calls, 2, 'two tabs share one lesson and one question set');
+  await me(path, 'PUT', { sections: [0, 0, 2, 'x'], known: [1] });
+  assert.deepEqual((await me(path)).data.progress, { sections: [0, 2], known: [1] });
+
+  const other = await signup('study2@example.test');
+  assert.equal((await other(path)).status, 404);
+  const mine = (await other('/interviews', 'POST', interviewForm())).data;
+  calls = 0;
+  const reused = (await other(`/interviews/${mine.id}/study/${mine.topics.find((x) => x.name.toLowerCase() === 'java')?.id ?? java.id}`)).data;
+  assert.ok(reused.questions);
+});

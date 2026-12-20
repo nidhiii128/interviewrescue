@@ -1,8 +1,9 @@
-import { Fragment } from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, localNow } from './api.js';
 import { Mock } from './mock.jsx';
 import { Unlock } from './unlock.jsx';
+import { studyUrl } from './study.jsx';
+import { Flake, Loader } from './winter.jsx';
 
 export function Review({ data, me, onChange, onBuilt }) {
   const [topics, setTopics] = useState(data.topics);
@@ -35,31 +36,13 @@ export function Review({ data, me, onChange, onBuilt }) {
       {data.locked && <Unlock interviewId={data.id} me={me} onDone={(x) => onChange({ ...x, topics })} />}
       {data.built && <p className="notice">Rebuilding replaces your schedule and clears done/missed marks.</p>}
       {error && <p className="error" role="alert">{error}</p>}
+      {busy && <Loader steps={['Reading your topics…', 'Writing your notes…', 'Filling your timetable…']} />}
       <button onClick={build} disabled={busy}>{busy ? 'Writing notes and scheduling…' : 'Build my plan'}</button>
     </div>
   );
 }
 
 const LABEL = { buffer: 'Catch-up / free time', revision: 'Final revision: intro and projects' };
-
-// What to do inside one study block.
-function Cover({ topic, locked, studying }) {
-  return (
-    <details className="cover" open={studying}>
-      <summary>What to cover</summary>
-      <b>Revise</b>
-      <ul>{topic.notes.keyPoints.map((k) => <li key={k}>{k}</li>)}</ul>
-      {!locked && topic.notes.sampleAnswer && (
-        <>
-          <b>How to explain it</b>
-          <p className="answer">{topic.notes.sampleAnswer}</p>
-        </>
-      )}
-      <b>Then answer these aloud (last third of the block)</b>
-      {locked ? <p><i>Unlock to see the follow-up questions.</i></p> : <ul>{topic.notes.followUps.map((k) => <li key={k}>{k}</li>)}</ul>}
-    </details>
-  );
-}
 
 export function Plan({ data, me, onChange, onEdit }) {
   const [message, setMessage] = useState(data.message ?? '');
@@ -70,6 +53,20 @@ export function Plan({ data, me, onChange, onEdit }) {
   const done = study.filter((b) => b.status === 'done').length;
   const planned = study.filter((b) => b.status !== 'missed').length;
   const now = localNow();
+  const dates = Object.keys(days);
+  const [picked, setPicked] = useState(null);
+  const next = data.blocks.find((b) => b.status === 'active') ?? data.blocks.find((b) => b.status === 'pending' && b.end >= now);
+  const day = days[picked] ? picked : next?.start.slice(0, 10) ?? dates[0];
+  const daysLeft = Math.max(0, Math.ceil((new Date(data.interviewAt) - Date.now()) / 86400000));
+  // Blocks can be finished on the study page, so catch up when this tab is looked at again.
+  useEffect(() => {
+    const sync = () => document.visibilityState === 'visible' && api(`/interviews/${data.id}`).then(onChange).catch(() => {});
+    document.addEventListener('visibilitychange', sync);
+    return () => document.removeEventListener('visibilitychange', sync);
+  }, [data.id]);
+  // Opened before the request, or the browser would block the new tab.
+  const openStudy = (b) => window.open(studyUrl(data.id, b.topicId, b.id), '_blank');
+  const begin = (b) => { if (b.topicId) openStudy(b); mark(b, 'start'); };
   const mark = async (b, status) => {
     try {
       const next = await api(`/interviews/${data.id}/blocks/${b.id}`, { method: 'POST', body: { status, now: localNow() } });
@@ -85,23 +82,21 @@ export function Plan({ data, me, onChange, onEdit }) {
   };
   const names = (ids) => ids.map((id) => topic.get(id)?.name).join(', ');
 
-  const report = async (name) => {
-    const comment = prompt(`What is wrong in the notes for "${name}"?`);
-    if (!comment) return;
-    try {
-      await api(`/interviews/${data.id}/reports`, { method: 'POST', body: { topic: name, comment } });
-      setMessage('Thanks, the problem was reported.');
-    } catch (e) { setMessage(e.message); }
-  };
   const closeMock = async () => { setMocking(false); onChange(await api(`/interviews/${data.id}`)); };
   if (mocking) return <Mock interviewId={data.id} onClose={closeMock} />;
 
   return (
     <>
       <div className="card">
-        <h2>{data.title}</h2>
-        <p>Interview: {data.interviewAt.replace('T', ' ')} · {done} of {planned} study blocks done</p>
-        <progress value={done} max={planned || 1} />
+        <Flake size={90} className="deco" />
+        <h1>{data.title}</h1>
+        <p className="sub">{new Date(data.interviewAt).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' })}</p>
+        <div className="stats">
+          <div><b>{daysLeft}</b>{daysLeft === 1 ? 'day left' : 'days left'}</div>
+          <div><b>{done}/{planned}</b>blocks done</div>
+          <div><b>{data.topics.length}</b>topics</div>
+        </div>
+        <div className="meter" role="progressbar" aria-label="Plan progress" aria-valuenow={done} aria-valuemin="0" aria-valuemax={planned}><i style={{ width: `${(100 * done) / (planned || 1)}%` }} /></div>
         {data.skipped.length > 0 && <p className="notice"><b>Left out, not enough time:</b> {names(data.skipped)}. Skim their notes if you can.</p>}
         {data.partial.length > 0 && <p className="notice"><b>Cut short:</b> {names(data.partial)}.</p>}
         <div className="row">
@@ -128,48 +123,51 @@ export function Plan({ data, me, onChange, onEdit }) {
         {!data.locked && data.skipped.length > 0 && data.pace !== '25/5' && (
           <p className="notice">{data.skipped.length} topics do not fit. <button className="link" onClick={() => replan('25/5')}>Use shorter blocks to cover more</button></p>
         )}
-        {Object.entries(days).map(([day, blocks]) => (
-          <section key={day}>
-            <h3>{new Date(`${day}T00:00`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' })}</h3>
-            {blocks.map((b) => (
-              <Fragment key={b.id}>
-              <div className={`block ${b.kind} ${b.status}`}>
-                <time>{b.start.slice(11)}–{b.end.slice(11)}</time>
-                <span>{b.kind === 'study' ? topic.get(b.topicId)?.name : LABEL[b.kind]}
-                  {b.status === 'pending' && b.end < now && <em> · overdue</em>}</span>
-                {(b.status === 'pending' || b.status === 'active') && b.kind !== 'buffer' ? (
-                  <span>
-                    {b.status === 'pending' && !running && <button onClick={() => mark(b, 'start')}>Start</button>}{' '}
-                    <button className={b.status === 'active' ? '' : 'ghost'} onClick={() => mark(b, 'done')}>{b.status === 'active' ? 'Finish' : 'Done'}</button>{' '}
+        <div className="days">
+          {dates.map((d) => (
+            <button key={d} type="button" className={`day ${d === day ? 'on' : ''}`} aria-pressed={d === day} onClick={() => setPicked(d)}>
+              {new Date(`${d}T00:00`).toLocaleDateString(undefined, { weekday: 'short' })}<b>{Number(d.slice(8))}</b>
+              {new Date(`${d}T00:00`).toLocaleDateString(undefined, { month: 'short' })}
+            </button>
+          ))}
+        </div>
+        {(days[day] ?? []).map((b) => {
+          const open = b.status === 'pending' || b.status === 'active';
+          return (
+            <div key={b.id} className={`block ${b.kind} ${b.status}`}>
+              <time>{b.start.slice(11)}–{b.end.slice(11)}</time>
+              <span className="name">{b.kind === 'study' ? topic.get(b.topicId)?.name : LABEL[b.kind]}
+                {b.status === 'pending' && b.end < now && <small> · overdue</small>}</span>
+              <span className="acts">
+                {open && b.kind !== 'buffer' && (
+                  <>
+                    {b.status === 'pending' && !running && <button onClick={() => begin(b)}>Start</button>}
+                    {b.kind === 'study' && (running || b.status === 'active') && <button className={b.status === 'active' ? '' : 'ghost'} onClick={() => openStudy(b)}>{b.status === 'active' ? 'Continue' : 'Study'}</button>}
+                    <button className="ghost" onClick={() => mark(b, 'done')}>{b.status === 'active' ? 'Finish' : 'Done'}</button>
                     <button className="ghost" onClick={() => mark(b, 'missed')}>Missed</button>
-                  </span>
-                ) : <small>{b.status === 'pending' ? '' : b.status}</small>}
-              </div>
-              {b.kind === 'study' && topic.get(b.topicId)?.notes && (
-                <Cover topic={topic.get(b.topicId)} locked={data.locked} studying={b.status === 'active'} />
-              )}
-              </Fragment>
-            ))}
-          </section>
-        ))}
+                  </>
+                )}
+                {!open && <span className={`badge ${b.status === 'done' ? 'good' : 'weak'}`}>{b.status}</span>}
+                {!open && b.kind === 'study' && <button className="ghost" onClick={() => openStudy(b)}>Review</button>}
+              </span>
+            </div>
+          );
+        })}
         <p>Breaks of {data.pace.split('/')[1]} minutes separate the blocks.</p>
       </div>
       <div className="card">
-        <h2>Notes, most important first</h2>
-        {data.topics.map((t) => (
-          <details key={t.id}>
-            <summary>{t.name} <small>{t.inJD ? '· in job description' : ''} {t.confidence <= 2 ? '· weak area' : ''} {t.category === 'intro' ? '· asked first' : ''}</small></summary>
-            <ul>{t.notes?.keyPoints.map((k) => <li key={k}>{k}</li>)}</ul>
-            {data.locked ? <p><i>Unlock to see the sample answer and follow-ups.</i></p> : (
-              <>
-                <p className="answer">{t.notes?.sampleAnswer}</p>
-                <b>Likely follow-ups</b>
-                <ul>{t.notes?.followUps.map((k) => <li key={k}>{k}</li>)}</ul>
-              </>
-            )}
-            <button className="link" onClick={() => report(t.name)}>Report a problem</button>
-          </details>
-        ))}
+        <h2>All topics, most important first</h2>
+        <p className="sub">Open any topic to learn it, practise questions and find resources.</p>
+        <div className="tiles">
+          {data.topics.map((t) => (
+            <a key={t.id} className="tile" href={studyUrl(data.id, t.id)} target="_blank" rel="noreferrer">
+              <b>{t.name}</b>
+              <span>{t.notes?.keyPoints.slice(0, 2).join(' · ').slice(0, 90)}</span>
+              {t.confidence <= 2 && <span className="badge weak">Weak area</span>}
+              {t.inJD && <span className="badge">In job description</span>}
+            </a>
+          ))}
+        </div>
       </div>
     </>
   );

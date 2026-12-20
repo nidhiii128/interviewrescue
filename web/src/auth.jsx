@@ -32,8 +32,8 @@ function GoogleButton({ clientId, onCredential, onError }) {
   );
 }
 
-export function Auth({ onDone }) {
-  const [signup, setSignup] = useState(true);
+export function Auth({ startWithSignup, onBack, onDone }) {
+  const [signup, setSignup] = useState(startWithSignup);
   const [consent, setConsent] = useState(false);
   const [clientId, setClientId] = useState(null);
   const [error, setError] = useState('');
@@ -50,6 +50,7 @@ export function Auth({ onDone }) {
   };
   return (
     <main className="narrow">
+      <button className="link" onClick={onBack}>← Back</button>
       <h1>Interview Rescue</h1>
       <p className="sub">Upload your resume and know exactly what to study, hour by hour.</p>
       <p><small>Winter placement season: interview in a few days? Get a plan in a minute.</small></p>

@@ -33,6 +33,10 @@ export function openDb(file) {
     CREATE TABLE IF NOT EXISTS reports (
       id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       topic TEXT, comment TEXT, created INTEGER);
+    CREATE TABLE IF NOT EXISTS study (
+      interview_id INTEGER NOT NULL REFERENCES interviews(id) ON DELETE CASCADE, topic_id INTEGER NOT NULL,
+      name TEXT NOT NULL, shared INTEGER DEFAULT 0, guide TEXT NOT NULL, sections TEXT DEFAULT '[]', known TEXT DEFAULT '[]',
+      PRIMARY KEY (interview_id, topic_id));
     DROP TABLE IF EXISTS sessions;
   `);
   // Columns added after the first version, so existing accounts keep working.

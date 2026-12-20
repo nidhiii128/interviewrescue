@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from './api.js';
+import { Loader } from './winter.jsx';
 
 export function Mock({ interviewId, onClose }) {
   const [mock, setMock] = useState(null);
@@ -25,6 +26,7 @@ export function Mock({ interviewId, onClose }) {
   return (
     <div className="card">
       <h2>Mock interview</h2>
+      {busy && <Loader steps={[mock ? 'Checking your answers…' : 'Setting up your mock…']} />}
       {!mock && (
         <>
           <p>Questions from your own plan. Answer as you would out loud. You get 3 mocks per interview.</p>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api, localNow } from './api.js';
 import { Unlock } from './unlock.jsx';
+import { Flake, Loader } from './winter.jsx';
 
 const DATES = [['Tomorrow', 1], ['In 3 days', 3], ['In 1 week', 7], ['In 2 weeks', 14]];
 const TIMES = [['Morning, 6 am', '06:00'], ['Afternoon, 2 pm', '14:00'], ['Evening, 6 pm', '18:00'], ['Night, 9 pm', '21:00']];
@@ -28,6 +29,8 @@ export function Assistant({ me, onDone }) {
   const [start, setStart] = useState('18:00');
   const [hours, setHours] = useState(4);
   const [jd, setJd] = useState('');
+  const [extra, setExtra] = useState([]);
+  const [skill, setSkill] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -49,9 +52,17 @@ export function Assistant({ me, onDone }) {
     form.set('now', localNow());
     Object.entries(when()).forEach(([k, v]) => form.set(k, v));
     setData(await api('/interviews', { method: 'POST', form }));
-    setRemoved(new Set()); setWeak(new Set()); setStep('found');
+    setRemoved(new Set()); setWeak(new Set()); setExtra([]); setStep('found');
   });
-  const kept = data?.topics.filter((t) => !removed.has(t.id)) ?? [];
+  const all = [...(data?.topics ?? []), ...extra];
+  const kept = all.filter((t) => !removed.has(t.id));
+  // Skills the reader missed. Negative ids mark them as new; the server numbers them.
+  const addSkill = () => {
+    const name = skill.trim();
+    if (!name) return;
+    if (!all.some((t) => t.name.toLowerCase() === name.toLowerCase())) setExtra([...extra, { id: -(extra.length + 1), name, category: 'skill' }]);
+    setSkill('');
+  };
   const build = () => run(async () => {
     const topics = kept.map((t) => ({ ...t, confidence: weak.has(t.id) ? 1 : 3 }));
     onDone(await api(`/interviews/${data.id}/build`, { method: 'POST', body: { topics, schedule: when(), now: localNow() } }));
@@ -63,6 +74,8 @@ export function Assistant({ me, onDone }) {
 
   return (
     <div className="card assistant">
+      <Flake size={90} className="deco" />
+      <h1>Let's get you ready</h1>
       <Say>Hi! Upload your resume and I will plan your preparation. You only need to tap after this.</Say>
       <label className="upload">
         <span>{data ? 'Upload a different resume' : 'Upload resume (PDF, DOCX or TXT)'}</span>
@@ -81,14 +94,19 @@ export function Assistant({ me, onDone }) {
           {found.map(([title, categories]) => (
             <div key={title}>
               <h3>{title}</h3>
-              {data.topics.some((t) => categories.includes(t.category)) ? (
+              {all.some((t) => categories.includes(t.category)) ? (
                 <Chips
-                  options={data.topics.filter((t) => categories.includes(t.category)).map((t) => [t.name.replace(/^(Project|Experience): /, ''), t.id])}
+                  options={all.filter((t) => categories.includes(t.category)).map((t) => [t.name.replace(/^(Project|Experience): /, ''), t.id])}
                   isOn={(id) => !removed.has(id)} onTap={flip(removed, setRemoved)}
                 />
               ) : <p><small>Nothing found here. Check that your resume has this heading.</small></p>}
             </div>
           ))}
+          <div className="add">
+            <input value={skill} maxLength="100" placeholder="Missed a skill? Type it here" aria-label="Add a skill"
+              onChange={(e) => setSkill(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addSkill()} />
+            <button type="button" className="ghost" onClick={addSkill} disabled={!skill.trim()}>Add</button>
+          </div>
           <p><small>I will also cover your introduction, core subjects and HR questions.</small></p>
           {step === 'found' && <button onClick={() => setStep('weak')}>Looks right</button>}
         </>
@@ -113,7 +131,7 @@ export function Assistant({ me, onDone }) {
           <button onClick={build} disabled={busy}>{busy ? 'Making your plan…' : 'Make my plan'}</button>
         </>
       )}
-      {busy && step !== 'time' && <Say>Reading your resume…</Say>}
+      {busy && <Loader steps={step === 'time' ? ['Ranking your topics…', 'Writing notes from your resume…', 'Filling your timetable…', 'Nearly there…'] : ['Reading your resume…', 'Finding your projects and experience…', 'Listing your skills…']} />}
       {error && <p className="error" role="alert">{error}</p>}
       {data?.locked && error.includes('Unlock') && <Unlock interviewId={data.id} me={me} onDone={(x) => { setData(x); setError(''); }} />}
     </div>

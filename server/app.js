@@ -11,6 +11,7 @@ import { razorpay } from './payments.js';
 import { smtp } from './mail.js';
 import { googleSignIn } from './google.js';
 import { billingRoutes, PRICE_PAISE } from './routes/billing.js';
+import { studyRoutes } from './routes/study.js';
 import { mockRoutes } from './routes/mocks.js';
 import { mentorRoutes } from './routes/mentors.js';
 import { adminRoutes } from './routes/admin.js';
@@ -264,6 +265,7 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
   const ctx = { db, user, admin, own, view, unlocked, payments, paywall, freeTesting };
   billingRoutes(app, ctx);
   mockRoutes(app, ctx);
+  studyRoutes(app, ctx);
   mentorRoutes(app, ctx);
   adminRoutes(app, ctx);
 
