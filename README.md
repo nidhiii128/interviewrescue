@@ -1,6 +1,45 @@
 # FrostPrep
 
-"Interview in 2 days? Upload your resume and know exactly what to study, hour by hour."
+**Interview in a few days, in the middle of winter? Upload your resume and know exactly what to study, hour by hour.**
+
+Live: https://43-204-232-124.sslip.io
+
+![FrostPrep landing page](docs/landing.jpg)
+
+## The problem
+Placement season falls in the coldest weeks of the year. Students often get only a few days' notice, and
+lose the first one deciding where to start.
+
+## What it does
+1. **Reads your resume** and finds your projects, experience and skills. You can add anything it missed.
+2. **Plans your hours.** Give the exact interview time and your daily hours. It ranks topics and builds a
+   timetable with breaks and catch-up time, which moves when you run late.
+3. **Teaches each topic** in its own tab: a step-by-step lesson, 25 commonly asked questions with answers,
+   follow-up questions and links.
+4. **Blanket Mode** practises with you by voice. It reads a question aloud, waits while you answer, then reads
+   the answer, so your hands stay warm.
+
+## Where AWS fits
+| Service | What it does here |
+|---|---|
+| **Amazon EC2** (Mumbai) | Runs the app and its database, with HTTPS through Caddy |
+| **Amazon Polly** | Speaks the questions and answers in Blanket Mode (`server/polly.js`) |
+| **IAM role** | Lets the server call Polly with no AWS keys stored in the code or on the server |
+
+Each clip is saved, so it is paid for once. If Polly is unreachable, the browser's own voice takes over.
+Setup steps: [deploy/AWS.md](deploy/AWS.md).
+
+```
+Browser (React) --HTTPS--> EC2: Caddy -> Express API -> SQLite
+                                              |-> Amazon Polly   (voice)
+                                              |-> Google Gemini  (reads resume, writes lessons)
+```
+
+Lessons and answers are written by AI, so check anything important.
+
+## Try it
+Open the live link, create an account with your email, enter the code you receive, upload a resume and make a
+plan. Tap **Use free**, press **Start** on a block, then **Start Blanket Mode**.
 
 ## Run it
 Needs Node 22.5 or newer.
@@ -12,15 +51,6 @@ npm start
 ```
 
 Open http://localhost:3000. Run the tests with `npm test`.
-
-## Modes
-- **Basic mode (default):** finds skills from a built-in list and shows template notes. Free.
-- **AI mode:** copy `.env.example` to `.env` and add `ANTHROPIC_API_KEY`. Claude reads the resume
-  and job description and writes the notes. Each plan costs money, so check usage after your first few.
-  Resume and job description text is sent to the API.
-
-## AWS
-Runs on one EC2 server with HTTPS: see [deploy/AWS.md](deploy/AWS.md).
 
 ## Docker
 ```
@@ -39,7 +69,7 @@ Add `--env-file .env` for AI mode.
 
 ## Code map
 - `server/scheduler.js` - scheduling rules (no AI)
-- `server/ai.js` - AI prompts; `server/bedrock.js` - Amazon Bedrock; `server/offline.js` - basic mode
+- `server/ai.js` - AI prompts; `server/polly.js` - voice; `server/gemini.js`, `server/bedrock.js` - AI providers; `server/offline.js` - basic mode
 - `server/app.js`, `server/routes/` - API; `server/auth.js` - JWT; `server/db.js` - SQLite tables
 - `web/src/` - React screens
 
@@ -57,12 +87,10 @@ Add `--env-file .env` for AI mode.
   then set `GOOGLE_CLIENT_ID` in `.env` and restart.
 
 ## AI
-- **Amazon Bedrock (used on AWS):** set `USE_BEDROCK=1`. Amazon Nova 2 Lite reads the resume and job
-  description, writes the notes and grades mock answers. On EC2 it uses the server's IAM role, so there is
-  no key to store. The global profile may process text in an AWS region outside India.
-- Otherwise set `GEMINI_API_KEY` in `.env` (free tier) or `ANTHROPIC_API_KEY` (paid).
+The live app uses **Google Gemini**: set `GEMINI_API_KEY` in `.env`. The code also supports Amazon Bedrock
+(`USE_BEDROCK=1`, with the server's IAM role) and Claude (`ANTHROPIC_API_KEY`). Resume and job description text
+is sent to the chosen provider. With none of these, the app uses built-in templates.
 
-With none of these, the app uses templates.
 Use a paid Gemini tier before real students sign up, so their resumes are not used to improve Google's products.
 
 ## Moving timetable

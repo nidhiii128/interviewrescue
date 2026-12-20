@@ -28,6 +28,17 @@ export function Unlock({ interviewId, me, onDone }) {
     setError('');
     try { onDone(await api(`/interviews/${interviewId}/free`, { method: 'POST' })); } catch (e) { setError(e.message); }
   };
+  // With no payment account connected, a price would be a dead end.
+  if (me.freeTesting && !me.payments) {
+    return (
+      <div className="plan">
+        <h3>Everything is free right now</h3>
+        <p>Full answers, follow-up questions, a timetable that moves with you, and mock interviews. No payment needed.</p>
+        <button onClick={free}>Use free</button>
+        {error && <p className="error" role="alert">{error}</p>}
+      </div>
+    );
+  }
   return (
     <div>
       <div className="plans">
@@ -44,7 +55,7 @@ export function Unlock({ interviewId, me, onDone }) {
           <h3>Premium · ₹{me.price}</h3>
           <p>Full sample answers, follow-up questions, automatic rescheduling and mock interviews for this interview.</p>
           <button onClick={pay} disabled={!me.payments}>Pay ₹{me.price}</button>
-          {!me.payments && <small> Add Razorpay keys to switch this on.</small>}
+          {!me.payments && <small> Payments are not open yet.</small>}
         </div>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
