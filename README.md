@@ -105,7 +105,8 @@ Use a paid Gemini tier before real students sign up, so their resumes are not us
 - **Interviewers:** people apply under **Interviewers**, and an admin approves them. They add the hours they are free,
   which are split into sessions. A student books one, ticks the topics to cover (weak areas are ticked already) and can
   share their resume. The interviewer gets an interview kit: topics, questions with answers, the note, and the resume
-  if it was shared. Afterwards they send feedback. Both get an email when a session is booked.
+  if it was shared. Afterwards they send feedback. Both get an email when a session is booked, and it shows
+  in the interview calendar with a reminder and an **Add to Google Calendar** link.
 - **Paid sessions:** go through Razorpay and need its keys. The meeting link shows only after payment. An unpaid time is
   held for 15 minutes. With `rzp_test_` keys the page says that no real money moves.
 - **Admin:** sign up, then run `npm run make-admin -- you@example.com` to see users, plans, revenue and reports.

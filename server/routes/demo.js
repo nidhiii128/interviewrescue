@@ -9,7 +9,8 @@ import { indiaNow } from './mentors.js';
 // .invalid addresses can never belong to a real person.
 const STUDENT = 'sample.student@demo.invalid';
 const ABOUT = 'Demo profile, not a real person. Book it to see how this works.';
-const PEOPLE = [['Demo: Java interviewer', 'Java, Spring Boot, SQL'], ['Demo: DSA interviewer', 'Data structures, algorithms, OOP'], ['Demo: HR interviewer', 'HR questions, introduction, resume']];
+const PEOPLE = [['Demo: Java interviewer', 'Java, Spring Boot, SQL'], ['Demo: DSA interviewer', 'Data structures, algorithms, OOP'], ['Demo: HR interviewer', 'HR questions, introduction, resume'],
+  ['Demo: Frontend interviewer', 'React, JavaScript, HTML and CSS'], ['Demo: Python interviewer', 'Python, Flask, machine learning basics'], ['Demo: Cloud interviewer', 'AWS, Docker, Linux, networks']];
 
 export function demoRoutes(app, { db, admin, payments }) {
   const clear = () => {

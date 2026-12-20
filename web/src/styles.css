@@ -147,3 +147,7 @@ button.small { padding:6px 14px; font-size:.9rem; font-weight:500; } .acts { mar
 a.join { display:inline-block; padding:10px 20px; border-radius:99px; background:linear-gradient(#fff, #cfe9ff); color:#07305a; font-weight:650; text-decoration:none; }
 .resume { white-space:pre-wrap; font-family:inherit; font-size:.98rem; max-height:420px; overflow-y:auto; } .kit { margin-bottom:18px; } .apply form { margin-top:18px; } .apply summary { font-size:1.2rem; }
 .deco ~ .sub { max-width:62ch; padding-right:70px; }
+.month { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:6px; margin:14px 0; text-align:center; }
+.month > div, .month > button { min-height:52px; padding:6px 2px; border-radius:12px; background:rgba(255,255,255,.05); font-size:1rem; font-weight:500; line-height:1.3; color:inherit; box-shadow:none; }
+.month > button.busy { background:rgba(160,212,255,.3); border:1px solid #a0d4ff; font-weight:700; } .month > button.busy.on { background:linear-gradient(#fff, #cfe9ff); color:#07305a; }
+.month span { display:block; font-size:.78rem; font-weight:600; } .month .today { outline:2px solid #ffe3a8; } .remind { display:flex; gap:10px; align-items:center; } .booked { border:2px solid #a0d4ff; }

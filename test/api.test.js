@@ -535,7 +535,7 @@ test('demo data: admins only, clearly marked, repeatable and removable', async (
   await boss('/mentors', 'POST', PROFILE);
   for (let i = 0; i < 2; i++) assert.equal((await boss('/demo', 'POST')).data.booked, true);
   const demo = (await student('/mentors')).data.filter((m) => m.name.startsWith('Demo: '));
-  assert.equal(demo.length, 3);
+  assert.equal(demo.length, 6);
   assert.ok(demo.every((m) => m.slots.length === 12 && /not a real person/.test(m.about)));
   const { bookings } = (await boss('/interviewer')).data;
   assert.equal(bookings.length, 1);

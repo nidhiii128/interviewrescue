@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { checkout } from './unlock.jsx';
 import { submit, useAction } from './pages.jsx';
+import { Calendar, googleCalendar, indiaNow, timeUntil } from './calendar.jsx';
 import { Flake, Loader } from './winter.jsx';
 
 const rupees = (n) => (n ? `₹${n}` : 'Free');
@@ -62,7 +63,7 @@ function Book({ mentor, plans, first, onBooked, act }) {
       <textarea rows="2" maxLength="500" aria-label="Note for the interviewer" value={note} onChange={(e) => setNote(e.target.value)} />
       {plan && <p><label className="check"><input type="checkbox" checked={share} onChange={(e) => setShare(e.target.checked)} />Share my resume and job description with {mentor.name}, so the interview fits me (recommended)</label></p>}
       <p><small>{mentor.name} will see your email address, topics and note.</small></p>
-      <button disabled={busy || !slot || (!topics.length && !note.trim())} onClick={book}>{mentor.price ? `Continue to pay ${rupees(mentor.price)}` : 'Book this time'}</button>
+      <button disabled={busy || !slot || (!topics.length && !note.trim())} onClick={book}>{mentor.price ? `Continue to pay ${rupees(mentor.price)}` : 'Book appointment'}</button>
     </section>
   );
 }
@@ -108,7 +109,7 @@ function Brief({ id, onClose }) {
 }
 
 function MySide({ mine, reload, act, onOpen }) {
-  const today = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+  const today = indiaNow().slice(0, 10);
   return (
     <>
       {!mine.live && <p className="notice">Your profile is waiting for approval. You can add your times now.</p>}
@@ -144,6 +145,7 @@ export function Mentors({ me, plans, planId }) {
   const [data, setData] = useState(null);
   const [chosen, setChosen] = useState(null);
   const [kit, setKit] = useState(null);
+  const [fresh, setFresh] = useState(null); // the booking just made
   const [message, act] = useAction();
   const load = async () => {
     const [mentors, sessions, mine, pending] = await Promise.all([api('/mentors'), api('/bookings'), api('/interviewer'), admin ? api('/mentors/pending') : []]);
@@ -156,16 +158,38 @@ export function Mentors({ me, plans, planId }) {
     const order = await api(`/bookings/${id}/order`, { method: 'POST' });
     await checkout(order, (reply) => send(`/bookings/${id}/verify`, 'POST', reply, 'Payment received. Your session is booked.'));
   });
-  const booked = async ({ id, price }) => { setChosen(null); await load(); if (price) await pay(id); window.scrollTo(0, 0); };
+  const booked = async ({ id, price }) => { setChosen(null); setFresh(id); await load(); if (price) await pay(id); window.scrollTo(0, 0); };
 
   if (!data) return message ? <p className="error" role="alert">{message}</p> : <Loader />;
   if (kit) return <Brief id={kit} onClose={() => { setKit(null); act(load); }} />;
   const { mentors, sessions, mine, pending } = data;
   const mentor = mentors.find((m) => m.id === chosen);
 
+  const google = (b) => googleCalendar({ title: `Mock interview with ${b.mentor}`, start: b.start, minutes: b.minutes, link: b.link });
+  const booking = sessions.find((b) => b.id === fresh && b.status === 'confirmed');
+  const live = (b) => b.status === 'confirmed' && b.start > indiaNow();
+  const onCalendar = (b) => ['confirmed', 'completed'].includes(b.status);
+  const events = [
+    ...sessions.filter(onCalendar).map((b) => ({ key: `s${b.id}`, start: b.start, title: `Your interview with ${b.mentor}`, live: live(b) })),
+    ...(mine?.bookings ?? []).map((b) => ({ key: `i${b.id}`, start: b.start, title: `You interview ${b.email}`, live: live(b) })),
+  ];
+
   return (
     <>
       {message && <p className="toast" role="status">{message}</p>}
+      {booking && (
+        <section className="card booked" role="status">
+          <Flake size={90} className="deco" />
+          <h1>Interview booked!</h1>
+          <p className="sub">{booking.mentor} · {when(booking.start)} · {timeUntil(booking.start)}</p>
+          {booking.topics.length > 0 && <p><b>They will cover:</b> {booking.topics.map((t) => clean(t.name)).join(', ')}</p>}
+          <div className="row">
+            <a className="join" href={google(booking)} target="_blank" rel="noreferrer">Add to Google Calendar ↗</a>
+            <button className="ghost" onClick={() => setFresh(null)}>Done</button>
+          </div>
+        </section>
+      )}
+      {(events.length > 0 || mine) && <Calendar key={events.length} events={events} />}
       {mine && <MySide mine={mine} reload={load} act={act} onOpen={setKit} />}
       {sessions.length > 0 && (
         <section className="card">
@@ -182,6 +206,7 @@ export function Mentors({ me, plans, planId }) {
                 {b.status === 'unpaid' && <button onClick={() => pay(b.id)}>Pay {rupees(b.price)}</button>}
                 {b.status === 'unpaid' && me.testPayments && <small>Test payment: no real money moves.</small>}
                 {b.link && <a className="join" href={b.link} target="_blank" rel="noreferrer">Join the interview ↗</a>}
+                {live(b) && <a href={google(b)} target="_blank" rel="noreferrer">Add to Google Calendar</a>}
                 {['unpaid', 'confirmed'].includes(b.status) && !b.paid && <button className="link" onClick={() => confirm('Cancel this session?') && send(`/bookings/${b.id}/cancel`, 'POST', undefined, 'Cancelled.')}>Cancel</button>}
               </div>
             </div>
@@ -201,7 +226,7 @@ export function Mentors({ me, plans, planId }) {
               <small>{m.minutes} minutes · {m.slots.length ? `next: ${when(m.slots[0].start)}` : 'no open times'}</small>
               <div className="row spread">
                 <strong>{rupees(m.price)}</strong>
-                <button disabled={!m.slots.length} aria-pressed={m.id === chosen} onClick={() => setChosen(m.id)}>{m.id === chosen ? 'Chosen' : 'See times'}</button>
+                <button disabled={!m.slots.length} aria-pressed={m.id === chosen} onClick={() => setChosen(m.id)}>{m.id === chosen ? 'Chosen' : 'Book an appointment'}</button>
               </div>
               {admin && <button className="link" onClick={() => confirm(`Remove ${m.name}?`) && send(`/mentors/${m.id}`, 'DELETE')}>Remove</button>}
             </div>
@@ -224,7 +249,7 @@ export function Mentors({ me, plans, planId }) {
       {admin && (
         <section className="card">
           <h2>Demo data</h2>
-          <p className="sub">Adds three interviewers marked "Demo" with open times{mine ? ', and a sample student who has booked you' : '. Add yourself as an interviewer first to also get a sample student'}.</p>
+          <p className="sub">Adds six interviewers marked "Demo" with open times{mine ? ', and a sample student who has booked you' : '. Add yourself as an interviewer first to also get a sample student'}.</p>
           <div className="row">
             <button onClick={() => send('/demo', 'POST', undefined, 'Demo data added.')}>Add demo data</button>
             <button className="ghost" onClick={() => send('/demo', 'DELETE', undefined, 'Demo data removed.')}>Remove demo data</button>
