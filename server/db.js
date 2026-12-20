@@ -37,6 +37,9 @@ export function openDb(file) {
       interview_id INTEGER NOT NULL REFERENCES interviews(id) ON DELETE CASCADE, topic_id INTEGER NOT NULL,
       name TEXT NOT NULL, shared INTEGER DEFAULT 0, guide TEXT NOT NULL, sections TEXT DEFAULT '[]', known TEXT DEFAULT '[]',
       PRIMARY KEY (interview_id, topic_id));
+    CREATE TABLE IF NOT EXISTS speech (
+      interview_id INTEGER NOT NULL REFERENCES interviews(id) ON DELETE CASCADE, key TEXT NOT NULL, audio BLOB NOT NULL,
+      PRIMARY KEY (interview_id, key));
     DROP TABLE IF EXISTS sessions;
   `);
   // Columns added after the first version, so existing accounts keep working.

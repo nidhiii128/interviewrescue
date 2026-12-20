@@ -10,6 +10,7 @@ import { bad, limit } from './http.js';
 import { razorpay } from './payments.js';
 import { smtp } from './mail.js';
 import { googleSignIn } from './google.js';
+import { polly } from './polly.js';
 import { billingRoutes, PRICE_PAISE } from './routes/billing.js';
 import { studyRoutes } from './routes/study.js';
 import { mockRoutes } from './routes/mocks.js';
@@ -54,7 +55,7 @@ async function readResume(file) {
 
 export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL !== '0', payments = razorpay(),
   freeTesting = process.env.FREE_TESTING ? process.env.FREE_TESTING === '1' : process.env.NODE_ENV !== 'production',
-  mailer = smtp(), google = googleSignIn(), devCodes = !mailer && process.env.NODE_ENV !== 'production' } = {}) {
+  mailer = smtp(), google = googleSignIn(), speak = polly(), devCodes = !mailer && process.env.NODE_ENV !== 'production' } = {}) {
   const db = openDb(dbFile);
   const app = express();
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024 } });
@@ -262,7 +263,7 @@ export function createApp({ dbFile = 'rescue.db', paywall = process.env.PAYWALL 
     res.json({ ok: true });
   });
 
-  const ctx = { db, user, admin, own, view, unlocked, payments, paywall, freeTesting };
+  const ctx = { db, user, admin, own, view, unlocked, payments, paywall, freeTesting, speak };
   billingRoutes(app, ctx);
   mockRoutes(app, ctx);
   studyRoutes(app, ctx);

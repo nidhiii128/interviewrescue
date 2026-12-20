@@ -51,6 +51,7 @@ const FEATURES = [
   ['Reads your resume', 'Finds your projects, work and every skill.'],
   ['Plans every hour', 'A timetable with breaks that moves when you run late.'],
   ['Teaches each topic', 'Lessons, 25 questions with answers, and resources.'],
+  ['Blanket Mode', 'Too cold to type? Practise by voice, hands-free.'],
 ];
 
 export function Landing({ onStart }) {

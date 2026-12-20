@@ -49,7 +49,7 @@ After=network.target
 [Service]
 User=rescue
 WorkingDirectory=$APP
-Environment=NODE_ENV=production HOST=127.0.0.1 PORT=3000 DB_FILE=$DATA/rescue.db FREE_TESTING=1
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=3000 DB_FILE=$DATA/rescue.db FREE_TESTING=1 USE_POLLY=1
 EnvironmentFile=/etc/interview-rescue.secret
 ExecStart=/usr/bin/node --experimental-sqlite --env-file=$APP/.env server/index.js
 Restart=always

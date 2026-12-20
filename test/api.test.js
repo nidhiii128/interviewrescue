@@ -9,6 +9,7 @@ import { razorpay } from '../server/payments.js';
 import { localNow } from '../web/src/api.js';
 
 delete process.env.USE_BEDROCK;
+delete process.env.USE_POLLY;
 delete process.env.GEMINI_API_KEY;
 delete process.env.ANTHROPIC_API_KEY;
 delete process.env.ANTHROPIC_AUTH_TOKEN;
@@ -39,7 +40,8 @@ async function start(t, options = {}) {
         const [name, value] = line.split(';')[0].split('=');
         if (value) jar[name] = value; else delete jar[name];
       }
-      return { status: res.status, data: await res.json() };
+      const sound = res.headers.get('content-type')?.startsWith('audio/');
+      return { status: res.status, data: sound ? await res.text() : await res.json() };
     };
     call.jar = jar;
     return call;
@@ -420,4 +422,28 @@ test('a study page is written once, shared for skills, and keeps progress', asyn
   calls = 0;
   const reused = (await other(`/interviews/${mine.id}/study/${mine.topics.find((x) => x.name.toLowerCase() === 'java')?.id ?? java.id}`)).data;
   assert.ok(reused.questions);
+});
+
+test('Blanket Mode speaks only the student\'s own questions, and pays for each clip once', async (t) => {
+  const spoken = [];
+  const speak = async (text) => { spoken.push(text); return Buffer.from(`mp3 ${text}`); };
+  const { signup, db } = await start(t, { paywall: true, speak });
+  const me = await signup('blanket@example.test');
+  const created = (await me('/interviews', 'POST', interviewForm())).data;
+  const java = created.topics.find((x) => x.name === 'Java');
+  const path = `/interviews/${created.id}/study/${java.id}/speech`;
+  assert.equal((await me(`${path}/0/question`)).status, 404, 'no guide yet');
+  const guide = { questions: Array.from({ length: 25 }, (_, i) => ({ question: `Q${i}`, answer: `A${i}` })) };
+  db.prepare('INSERT INTO study (interview_id, topic_id, name, guide) VALUES (?,?,?,?)').run(created.id, java.id, 'Java', JSON.stringify(guide));
+  assert.deepEqual(await me(`${path}/0/question`), { status: 200, data: 'mp3 Q0' });
+  assert.equal((await me(`${path}/0/question`)).data, 'mp3 Q0');
+  assert.equal((await me(`${path}/4/answer`)).data, 'mp3 A4');
+  assert.deepEqual(spoken, ['Q0', 'A4']);
+  for (const bad of ['5/answer', '99/question', '0/level', 'length/question']) assert.equal((await me(`${path}/${bad}`)).status, 404, bad);
+  assert.equal((await (await signup('blanket2@example.test'))(`${path}/0/question`)).status, 404);
+
+  const silent = await start(t, { speak: null });
+  const other = await silent.signup('blanket@example.test');
+  const mine = (await other('/interviews', 'POST', interviewForm())).data;
+  assert.equal((await other(`/interviews/${mine.id}/study/${mine.topics[0].id}/speech/0/question`)).status, 404);
 });

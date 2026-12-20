@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { bad, limit } from '../http.js';
 import { studyGuide } from '../ai.js';
 import { resourcesFor } from '../resources.js';
@@ -6,7 +7,7 @@ const FREE_QUESTIONS = 5;
 // Skills and core subjects are the same for everyone, so one guide serves all students.
 const isShared = (topic) => ['skill', 'fundamentals'].includes(topic.category);
 
-export function studyRoutes(app, { db, user, own, unlocked }) {
+export function studyRoutes(app, { db, user, own, unlocked, speak }) {
   const running = new Map(); // guides being written, so a page refresh does not pay twice
   const often = limit(60, 60 * 60 * 1000, (req) => req.userId);
   const save = db.prepare(`INSERT INTO study (interview_id, topic_id, name, shared, guide) VALUES (?,?,?,?,?)
@@ -45,6 +46,25 @@ export function studyRoutes(app, { db, user, own, unlocked }) {
       deeper: locked ? [] : guide.deeper,
       resources: resourcesFor(topic), progress: { sections: JSON.parse(item.sections), known: JSON.parse(item.known) },
     });
+  });
+
+  // Blanket Mode: one saved question or answer as an MP3. Only text from the student's own
+  // guide is spoken, and each clip is kept so it is paid for once.
+  const voice = limit(300, 60 * 60 * 1000, (req) => req.userId);
+  app.get('/api/interviews/:id/study/:topicId/speech/:index/:part', user, voice, async (req, res) => {
+    const { row, topic } = find(req);
+    if (!speak) throw bad('The AWS voice is off', 404);
+    const { index, part } = req.params;
+    const item = saved(row, topic);
+    const question = item && /^\d+$/.test(index) && JSON.parse(item.guide).questions[index];
+    if (!question || !['question', 'answer'].includes(part) || (!unlocked(row) && index >= FREE_QUESTIONS)) throw bad('Not found', 404);
+    const key = createHash('sha256').update(question[part]).digest('hex');
+    let audio = db.prepare('SELECT audio FROM speech WHERE interview_id = ? AND key = ?').get(row.id, key)?.audio;
+    if (!audio) {
+      audio = await speak(question[part]);
+      db.prepare('INSERT OR IGNORE INTO speech (interview_id, key, audio) VALUES (?,?,?)').run(row.id, key, audio);
+    }
+    res.type('audio/mpeg').set('Cache-Control', 'private, max-age=86400').send(Buffer.from(audio));
   });
 
   app.put('/api/interviews/:id/study/:topicId', user, (req, res) => {

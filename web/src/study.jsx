@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, localNow } from './api.js';
 import { Unlock } from './unlock.jsx';
+import { Blanket } from './blanket.jsx';
 import { Flake, Loader } from './winter.jsx';
 
 // The address of a study page, which opens in its own tab.
@@ -21,6 +22,7 @@ export function Study({ interviewId, topicId, blockId, me }) {
   const [open, setOpen] = useState(0);
   const [at, setAt] = useState(0);
   const [shown, setShown] = useState(false);
+  const [blanket, setBlanket] = useState(false);
   const base = `/interviews/${interviewId}`;
 
   const load = async () => {
@@ -84,6 +86,11 @@ export function Study({ interviewId, topicId, blockId, me }) {
           {block?.status === 'done' && <span className="badge good">Block done</span>}
         </div>
       </section>
+      <section className="card cosy">
+        <div><h2>Too cold to type?</h2><p>Blanket Mode reads each question aloud, waits while you answer, then tells you the answer. Hands stay warm.</p></div>
+        <button onClick={() => setBlanket(true)}>Start Blanket Mode</button>
+      </section>
+      {blanket && <Blanket path={`${base}/study/${topicId}`} questions={guide.questions} first={at} onClose={() => setBlanket(false)} />}
       {message && <p className="toast" role="status">{message}</p>}
       {guide.basic && <p className="notice">The AI is busy, so this is a short version. <button className="link" onClick={load}>Try the full lesson again</button></p>}
       <nav className="jump"><a href="#learn">Learn</a><a href="#practise">Practise</a>{guide.deeper.length > 0 && <a href="#deeper">Go deeper</a>}<a href="#resources">Resources</a></nav>

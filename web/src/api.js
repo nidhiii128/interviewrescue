@@ -2,7 +2,7 @@ let refreshing = null;
 const NO_RETRY = ['/auth/login', '/auth/signup', '/auth/refresh'];
 
 export async function api(path, options = {}, retried = false) {
-  const { method = 'GET', body, form } = options;
+  const { method = 'GET', body, form, blob } = options;
   const res = await fetch(`/api${path}`, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : undefined,
@@ -13,6 +13,7 @@ export async function api(path, options = {}, retried = false) {
     refreshing ??= fetch('/api/auth/refresh', { method: 'POST' }).finally(() => { refreshing = null; });
     if ((await refreshing).ok) return api(path, options, true);
   }
+  if (blob && res.ok) return res.blob();
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || 'Request failed');
   return data;

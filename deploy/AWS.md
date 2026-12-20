@@ -24,7 +24,7 @@ Open **EC2 > Launch instance** and set:
 
 Click **Launch instance**.
 
-## 3b. Let the server use Bedrock
+## 3b. Let the server use Bedrock and Polly
 1. Open **IAM > Roles > Create role**. Choose **AWS service**, then **EC2**.
 2. Skip the permission list and create the role with the name `interview-rescue`.
 3. Open the role, choose **Add permissions > Create inline policy > JSON**, paste this and save:
@@ -32,7 +32,7 @@ Click **Launch instance**.
 ```
 {
   "Version": "2012-10-17",
-  "Statement": [{ "Effect": "Allow", "Action": "bedrock:InvokeModel", "Resource": "*" }]
+  "Statement": [{ "Effect": "Allow", "Action": ["bedrock:InvokeModel", "polly:SynthesizeSpeech"], "Resource": "*" }]
 }
 ```
 

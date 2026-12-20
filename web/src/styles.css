@@ -104,6 +104,17 @@ button.dot { width:36px; height:36px; padding:0; display:grid; place-items:cente
 .quiz { background:rgba(3,28,55,.45); border:1px solid var(--line); border-radius:20px; padding:26px; min-height:210px; animation:rise .35s ease-out; } .quiz h3 { font-size:1.35rem; margin:14px 0; }
 .reveal { animation:rise .4s ease-out; background:rgba(190,225,255,.14); border-radius:14px; padding:16px 18px; font-size:1.05rem; }
 
+/* Blanket Mode */
+.cosy { display:flex; gap:20px; align-items:center; justify-content:space-between; flex-wrap:wrap; } .cosy div { flex:1 1 320px; } .cosy h2 { margin:0 0 4px; } .cosy p { margin:0; color:var(--muted); }
+.blanket { width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; border:0; padding:24px clamp(18px, 5vw, 60px); color:var(--white); background:radial-gradient(70% 60% at 50% 30%, #1d5d96, #06284b 75%); }
+.blanket[open] { display:flex; flex-direction:column; } .blanket .badge { display:flex; gap:8px; align-items:center; font-size:.95rem; padding:6px 16px; }
+.blanket-body { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:14px; padding:20px 0; }
+.blanket-body h2 { font-size:clamp(1.6rem, 4.5vw, 2.7rem); max-width:24ch; margin:0; } .blanket-body .reveal { max-width:62ch; margin:0; text-align:left; font-size:1.15rem; } .blanket-body .eyebrow { margin:6px 0 0; color:var(--ice); }
+.orb { width:170px; height:170px; border-radius:50%; display:grid; place-items:center; background:radial-gradient(circle at 35% 30%, rgba(255,255,255,.55), rgba(143,208,255,.2) 60%); border:2px solid rgba(230,245,255,.7); animation:breathe 2.4s ease-in-out infinite; }
+.orb b { font-size:4.2rem; line-height:1; } .orb.still, .orb.think, .orb.done { animation:none; }
+@keyframes breathe { 50% { transform:scale(1.07); box-shadow:0 0 70px rgba(150,215,255,.6); } }
+.blanket-acts { justify-content:center; margin-bottom:22px; } .blanket-foot { color:var(--muted); } .blanket-foot label { display:flex; flex:none; align-items:center; gap:10px; margin:0; font-weight:500; } .blanket-foot select { width:auto; margin:0; padding:7px 10px; }
+
 /* Snow globe */
 .loader { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; background:rgba(5,32,62,.62); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); font-size:1.2rem; font-weight:600; text-align:center; padding:20px; }
 .globe { filter:drop-shadow(0 16px 40px rgba(140,210,255,.5)); animation:rock 3s ease-in-out infinite; transform-origin:50% 90%; }
