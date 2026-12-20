@@ -2,12 +2,46 @@ import { useState } from 'react';
 import { api, localNow } from './api.js';
 import { Unlock } from './unlock.jsx';
 import { Flake, Loader } from './winter.jsx';
+import { buildSlots, toMin, MAX_DAYS } from '../../server/scheduler.js';
 
-const DATES = [['Tomorrow', 1], ['In 3 days', 3], ['In 1 week', 7], ['In 2 weeks', 14]];
 const TIMES = [['Morning, 6 am', '06:00'], ['Afternoon, 2 pm', '14:00'], ['Evening, 6 pm', '18:00'], ['Night, 9 pm', '21:00']];
-const HOURS = [1, 2, 4, 6];
+const HOURS = [1, 2, 3, 4, 5, 6, 7, 8];
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-const Say = ({ children }) => <div className="say">{children}</div>;
+const Say = ({ children }) => <p className="say">{children}</p>;
+
+// A question stands out as a heading, so it cannot be mistaken for something to tap.
+const Ask = ({ hint, children }) => (
+  <div className="ask">
+    <Flake size={30} />
+    <div><h2>{children}</h2>{hint && <p>{hint}</p>}</div>
+  </div>
+);
+
+// What the chosen times really give, worked out by the same code that makes the timetable.
+function TimeLeft({ when, ready }) {
+  if (!ready) return <p className="notice">Choose your interview date and time to see how long you have.</p>;
+  const now = localNow();
+  const gap = toMin(when.interviewAt) - toMin(now);
+  if (gap <= 0) return <p className="notice">That time has already passed. Choose a later one.</p>;
+  if (gap > MAX_DAYS * 1440) return <p className="notice">Choose a date within {MAX_DAYS} days.</p>;
+  if (!(when.hoursPerDay >= 0.5 && when.hoursPerDay <= 12)) return <p className="notice">Choose between 0.5 and 12 hours a day.</p>;
+  const slots = buildSlots({ ...when, now });
+  const study = slots.reduce((sum, s) => sum + toMin(s.end) - toMin(s.start), 0);
+  const [h, m] = when.dailyStart.split(':').map(Number);
+  const late = 24 - h - m / 60;
+  return (
+    <>
+      <div className="stats" aria-live="polite">
+        <div><b>{Math.floor(gap / 1440)}d {Math.floor((gap % 1440) / 60)}h</b>until your interview</div>
+        <div><b>{Math.floor(study / 60)}h {study % 60}m</b>of study time, breaks removed</div>
+        <div><b>{slots.length}</b>{slots.length === 1 ? 'block' : 'blocks'} over {plural(new Set(slots.map((s) => s.day)).size, 'day')}</div>
+      </div>
+      {slots.length === 0 && <p className="notice">No study time fits before the interview. Choose an earlier start time.</p>}
+      {slots.length > 0 && late < when.hoursPerDay && <p className="notice">Each day's plan stops at midnight, so this start time gives about {plural(Math.round(late * 10) / 10, 'hour')} a day. Start earlier to fit all {when.hoursPerDay}.</p>}
+    </>
+  );
+}
 
 function Chips({ options, isOn, onTap }) {
   return (
@@ -25,7 +59,8 @@ export function Assistant({ me, onDone }) {
   const [step, setStep] = useState('upload');
   const [removed, setRemoved] = useState(new Set());
   const [weak, setWeak] = useState(new Set());
-  const [days, setDays] = useState(3);
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('10:00');
   const [start, setStart] = useState('18:00');
   const [hours, setHours] = useState(4);
   const [jd, setJd] = useState('');
@@ -43,7 +78,10 @@ export function Assistant({ me, onDone }) {
     setBusy(true); setError('');
     try { await fn(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
-  const when = () => ({ interviewAt: `${localNow(days).slice(0, 10)}T10:00`, dailyStart: start, hoursPerDay: hours });
+  // The upload comes before the date question, so until then three days from now is saved.
+  const when = () => ({ interviewAt: `${date || localNow(3).slice(0, 10)}T${time || '10:00'}`, dailyStart: start || '18:00', hoursPerDay: Number(hours) });
+  const ready = Boolean(date && time && start);
+  const canBuild = ready && hours >= 0.5 && hours <= 12 && buildSlots({ ...when(), now: localNow() }).length > 0;
 
   const upload = (file) => run(async () => {
     const form = new FormData();
@@ -90,7 +128,7 @@ export function Assistant({ me, onDone }) {
 
       {data && (
         <>
-          <Say>Here is what I found. Tap anything you do not want to prepare.</Say>
+          <Ask hint="Everything with a tick is in your plan. Tap one to leave it out.">Is this right?</Ask>
           {found.map(([title, categories]) => (
             <div key={title}>
               <h3>{title}</h3>
@@ -114,7 +152,7 @@ export function Assistant({ me, onDone }) {
 
       {data && (step === 'weak' || step === 'time') && (
         <>
-          <Say>Which ones are you unsure about? I will put them earlier and give them more weight.</Say>
+          <Ask hint="Tap all that apply. I will put them earlier and give them more time.">Which ones are you unsure about?</Ask>
           <Chips options={chipsFor(['experience', 'project', 'skill', 'fundamentals'])} isOn={(id) => weak.has(id)} onTap={flip(weak, setWeak)} />
           {step === 'weak' && <button onClick={() => setStep('time')}>{weak.size ? 'Continue' : 'None, continue'}</button>}
         </>
@@ -122,13 +160,20 @@ export function Assistant({ me, onDone }) {
 
       {data && step === 'time' && (
         <>
-          <Say>When is the interview?</Say>
-          <Chips options={DATES} isOn={(v) => days === v} onTap={setDays} />
-          <Say>When can you start studying each day?</Say>
+          <Ask hint="Choose the exact date and time.">When is the interview?</Ask>
+          <div className="row">
+            <label>Date<input type="date" value={date} min={localNow().slice(0, 10)} max={localNow(MAX_DAYS).slice(0, 10)} onChange={(e) => setDate(e.target.value)} /></label>
+            <label>Time<input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+          </div>
+          <Ask hint="Tap a usual time, or set your own.">When can you start studying each day?</Ask>
           <Chips options={TIMES} isOn={(v) => start === v} onTap={setStart} />
-          <Say>How many hours a day?</Say>
-          <Chips options={HOURS.map((h) => [`${h} h`, h])} isOn={(v) => hours === v} onTap={setHours} />
-          <button onClick={build} disabled={busy}>{busy ? 'Making your plan…' : 'Make my plan'}</button>
+          <label className="own">Or your exact time<input type="time" value={start} onChange={(e) => setStart(e.target.value)} /></label>
+          <Ask hint="Tap one, or type your own. Breaks are included.">How many hours a day?</Ask>
+          <Chips options={HOURS.map((h) => [plural(h, 'hour'), h])} isOn={(v) => Number(hours) === v} onTap={setHours} />
+          <label className="own">Or your own number<input type="number" min="0.5" max="12" step="0.5" value={hours} onChange={(e) => setHours(e.target.value)} /></label>
+          <Ask>Your time</Ask>
+          <TimeLeft when={when()} ready={ready} />
+          <button onClick={build} disabled={busy || !canBuild}>{busy ? 'Making your plan…' : 'Make my plan'}</button>
         </>
       )}
       {busy && <Loader steps={step === 'time' ? ['Ranking your topics…', 'Writing notes from your resume…', 'Filling your timetable…', 'Nearly there…'] : ['Reading your resume…', 'Finding your projects and experience…', 'Listing your skills…']} />}

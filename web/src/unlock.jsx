@@ -18,7 +18,7 @@ export function Unlock({ interviewId, me, onDone }) {
       const order = await api(`/interviews/${interviewId}/order`, { method: 'POST' });
       await loadCheckout();
       new window.Razorpay({
-        key: order.keyId, order_id: order.orderId, amount: order.amount, currency: 'INR', name: 'Interview Rescue',
+        key: order.keyId, order_id: order.orderId, amount: order.amount, currency: 'INR', name: 'FrostPrep',
         handler: (reply) => api(`/interviews/${interviewId}/verify`, { method: 'POST', body: reply })
           .then(onDone).catch((e) => setError(e.message)),
       }).open();

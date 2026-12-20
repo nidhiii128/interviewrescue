@@ -1,4 +1,4 @@
-# Put Interview Rescue on AWS
+# Put FrostPrep on AWS
 
 One EC2 server runs the app and its database. Caddy adds HTTPS. Allow about 45 minutes the first time.
 

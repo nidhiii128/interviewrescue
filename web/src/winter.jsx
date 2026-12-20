@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const ARMS = [0, 60, 120, 180, 240, 300];
 export const Flake = ({ size = 40, className = '' }) => (
@@ -32,15 +33,16 @@ export function Scene() {
 
 const DOTS = [[70, 60], [95, 44], [120, 66], [84, 84], [110, 92], [134, 84], [62, 92], [100, 70], [126, 50], [78, 46]];
 
-// A snow globe in the middle of the screen while something loads.
-export function Loader({ steps = ['Loading…'], inline = false }) {
+// A snow globe in the middle of the screen while something loads. It is drawn on the page body,
+// because a frosted card would otherwise trap it inside itself.
+export function Loader({ steps = ['Loading…'] }) {
   const [step, setStep] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => setStep((n) => Math.min(n + 1, steps.length - 1)), 4500);
     return () => clearInterval(timer);
   }, [steps.length]);
-  return (
-    <div className={inline ? 'loader inline' : 'loader'} role="status">
+  return createPortal(
+    <div className="loader" role="status">
       <svg className="globe" width="200" height="200" viewBox="0 0 200 200" aria-hidden="true">
         <defs>
           <radialGradient id="glass" cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#fff" stopOpacity=".55" /><stop offset=".5" stopColor="#9fd0f2" stopOpacity=".25" /><stop offset="1" stopColor="#0c3e6e" stopOpacity=".5" /></radialGradient>
@@ -57,6 +59,7 @@ export function Loader({ steps = ['Loading…'], inline = false }) {
         <path d="M58 146h84l12 30a6 6 0 0 1-6 8H52a6 6 0 0 1-6-8Z" fill="#0b2f55" stroke="#8fc4ea" strokeWidth="2" />
       </svg>
       <p>{steps[step]}</p>
-    </div>
+    </div>,
+    document.body,
   );
 }

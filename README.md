@@ -1,4 +1,4 @@
-# Interview Rescue
+# FrostPrep
 
 "Interview in 2 days? Upload your resume and know exactly what to study, hour by hour."
 

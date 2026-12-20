@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sets up Interview Rescue on a fresh Ubuntu 24.04 server with HTTPS. Run it again to update.
+# Sets up FrostPrep on a fresh Ubuntu 24.04 server with HTTPS. Run it again to update.
 #   curl -fsSL https://raw.githubusercontent.com/nidhiii128/interviewrescue/main/deploy/setup.sh | sudo bash
 set -euo pipefail
 
@@ -43,7 +43,7 @@ fi
 # FREE_TESTING=1 lets judges unlock everything without paying.
 cat > /etc/systemd/system/interview-rescue.service <<UNIT
 [Unit]
-Description=Interview Rescue
+Description=FrostPrep
 After=network.target
 
 [Service]

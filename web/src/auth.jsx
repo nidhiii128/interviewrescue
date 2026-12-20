@@ -51,7 +51,7 @@ export function Auth({ startWithSignup, onBack, onDone }) {
   return (
     <main className="narrow">
       <button className="link" onClick={onBack}>← Back</button>
-      <h1>Interview Rescue</h1>
+      <h1>FrostPrep</h1>
       <p className="sub">Upload your resume and know exactly what to study, hour by hour.</p>
       <p><small>Winter placement season: interview in a few days? Get a plan in a minute.</small></p>
       <form onSubmit={submit} className="card">

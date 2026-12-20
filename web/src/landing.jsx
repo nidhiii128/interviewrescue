@@ -58,7 +58,7 @@ export function Landing({ onStart }) {
     <div className="landing">
       <Forest />
       <header>
-        <span className="back"><Flake size={28} /> Interview Rescue</span>
+        <span className="back"><Flake size={28} /> FrostPrep</span>
         <nav><button className="ghost" onClick={() => onStart(false)}>Log in</button></nav>
       </header>
       <section>

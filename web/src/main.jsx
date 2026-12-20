@@ -35,7 +35,7 @@ function App() {
     return (
       <main>
         <header>
-          <a className="back" href="/"><Flake size={26} /> Interview Rescue</a>
+          <a className="back" href="/"><Flake size={26} /> FrostPrep</a>
           <button className="ghost" onClick={() => { window.close(); location.href = '/'; }}>Back to my plan</button>
         </header>
         <Study interviewId={link.interview} topicId={link.topic} blockId={link.block} me={me} />
@@ -53,7 +53,7 @@ function App() {
   return (
     <main>
       <header>
-        <button className="link brand" onClick={home}><Flake size={28} /> Interview Rescue</button>
+        <button className="link brand" onClick={home}><Flake size={28} /> FrostPrep</button>
         <nav>{tab('mentors', 'Mentors')}{tab('account', 'Account')}{me.role === 'admin' && tab('admin', 'Admin')}<button className="link" onClick={logout}>Log out</button></nav>
       </header>
       {!me.ai && <p className="notice">Basic mode: topics and notes come from built-in templates. Add an AI key for notes written from your resume.</p>}

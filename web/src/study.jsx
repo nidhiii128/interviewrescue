@@ -29,7 +29,7 @@ export function Study({ interviewId, topicId, blockId, me }) {
       const g = await api(`${base}/study/${topicId}`);
       const first = g.sections.findIndex((_, i) => !g.progress.sections.includes(i));
       setSections(g.progress.sections); setKnown(g.progress.known); setOpen(first); setGuide(g);
-      document.title = `${g.topic.name} · Interview Rescue`;
+      document.title = `${g.topic.name} · FrostPrep`;
     } catch (e) { setError(e.message); }
   };
   useEffect(() => { load(); api(base).then(setPlan).catch(() => {}); }, []);

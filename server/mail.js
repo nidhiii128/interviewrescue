@@ -10,7 +10,7 @@ export function smtp(env = process.env) {
     sendCode: (to, code) => transport.sendMail({
       // A sender without an address goes out blank and the mail can vanish, so ignore it.
       from: MAIL_FROM?.includes('@') ? MAIL_FROM : SMTP_USER, to,
-      subject: 'Your Interview Rescue code',
+      subject: 'Your FrostPrep code',
       text: `Your verification code is ${code}. It works for 10 minutes. If you did not sign up, ignore this email.`,
     }),
   };
